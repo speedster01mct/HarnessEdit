@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "harnessedit"
+version = "0.2.0"
+description = "Image editing runtime and isolated, reproducible experiment harness"
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6", "requests>=2", "Pillow>=11"]
+
+[project.optional-dependencies]
+evaluation = ["numpy>=1.24", "matplotlib>=3.8", "pyarrow>=18"]
+serving = ["fastapi", "uvicorn", "httpx"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+harnessedit = "harnessedit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+harnessedit = ["knowledge/skills/*.md", "baselines/prompts/*", "serving/*.sh"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-ra"
+
+[tool.setuptools.data-files]
+"share/harnessedit/configs" = ["configs/local.example.yaml"]
+"share/harnessedit/configs/runtime" = ["configs/runtime/*.yaml"]
+"share/harnessedit/configs/benchmarks" = ["configs/benchmarks/*.yaml"]
+"share/harnessedit/configs/training" = ["configs/training/*.yaml"]
+"share/harnessedit/configs/serving" = ["configs/serving/*.yaml"]
+"share/harnessedit/configs/experiments" = ["configs/experiments/*.yaml"]
+"share/harnessedit/configs/experiments/ablations" = ["configs/experiments/ablations/*.yaml"]
+"share/harnessedit/configs/experiments/extensions" = ["configs/experiments/extensions/*.yaml"]

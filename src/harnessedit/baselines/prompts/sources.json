@@ -1,0 +1,28 @@
+{
+  "editthinker": {
+    "file": "editthinker.txt",
+    "source": "https://raw.githubusercontent.com/appletea233/EditThinker/803d1a7980de11db8f39c84cd27f954bd9745d5a/inference/prompt_template.txt",
+    "revision": "803d1a7980de11db8f39c84cd27f954bd9745d5a",
+    "adaptation": "Unmodified official feedback prompt; native EditThinker-8B scores, rewrites and stops before regeneration from the source image.",
+    "sha256": "b9f979b53c475963765f65a01312ebe2cb273077499cacd019ed1a0d19ab52c4",
+    "retrieved": "2026-11-13"
+  },
+  "qwen-edit-prompt": {
+    "file": "qwen_edit.txt",
+    "source": "https://huggingface.co/Qwen/Qwen-Image-2.1-PE-I2I/blob/72927bc08afc99b7888ceb7d7d51a12db3700bbd/system_prompt.txt",
+    "revision": "72927bc08afc99b7888ceb7d7d51a12db3700bbd",
+    "license": "Qwen Research License Agreement",
+    "adaptation": "Unmodified official system prompt; executed by the configured framework VLM, not native PE weights.",
+    "sha256": "e378fea686a1431581ba4c654d332ae96adad633f144ae738ec8ce9c4fd66439",
+    "retrieved": "2026-11-13"
+  },
+  "boogu-edit-prompt": {
+    "file": "boogu_edit_en.txt",
+    "source": "https://github.com/boogu-project/Boogu-Image/blob/main/boogu/pipelines/boogu/instruct_reasoner_static_skills.py",
+    "symbol": "InstructionReasonerStaticRewriteSkills.REWRITE_SYSTEM_PROMPT_4_EDIT_EN",
+    "license": "Apache-2.0",
+    "adaptation": "Extracted dedented English image-editing prompt only; unmodified content; executed by the configured framework VLM.",
+    "sha256": "652803c563c34b7002fe8caf4eb31d07911e73c2a6150d032fa522920102e3c0",
+    "retrieved": "2026-11-13"
+  }
+}

@@ -1,0 +1,7 @@
+# Official editing prompts
+
+- `editthinker.txt`: unmodified `inference/prompt_template.txt` from the official EditThinker repository at the revision in [sources.json](sources.json). Used locally with the native EditThinker-8B feedback/rewrite loop; no prompt download is performed during evaluation.
+- `qwen_edit.txt`: unmodified `system_prompt.txt` from Qwen/Qwen-Image-2.1-PE-I2I. Copyright Hangzhou Tongyi Laboratory Technology Co., Ltd.; distributed under the accompanying [Qwen Research License](QWEN_LICENSE.txt), for non-commercial research/evaluation. `qwen-edit-pe` uses the native 9B checkpoint, matching system prompt and thinking-enabled inference; `qwen-edit-prompt` is a separate prompt-only control using the configured framework VLM. Aspect-ratio suggestions are recorded; the shared Generator canvas is retained for comparison.
+- `boogu_edit_en.txt`: extracted, dedented `InstructionReasonerStaticRewriteSkills.REWRITE_SYSTEM_PROMPT_4_EDIT_EN` from Boogu-Image. Copyright the Boogu-Image contributors; [Apache-2.0](BOOGU_LICENSE.txt). Only the English editing system prompt is included; no T2I/PPT skills or Boogu Generator. Extraction changes packaging only.
+
+Full source URLs, retrieval date, upstream revision when available, and exact prompt SHA-256 values are in [sources.json](sources.json). Benchmarks read these local files and never fetch prompts at runtime. Hunyuan inference is implemented through the shared VLM service using its dedicated weights; no upstream Hunyuan source code is vendored.

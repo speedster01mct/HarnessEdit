@@ -1,0 +1,68 @@
+task_families:
+  object_edit:
+    description: Edit one or more non-person objects.
+    positive_examples: [replace an object, recolor a product, remove a prop]
+    negative_examples: [portrait retouching, whole-scene style transfer]
+  portrait_edit:
+    description: Edit a person while identity or anatomy matters.
+    positive_examples: [change clothing, retouch a face, alter hair]
+    negative_examples: [edit an unrelated object]
+  text_graphics:
+    description: Edit visible text, typography, signage, logos, or poster graphics.
+    positive_examples: [replace a title, change typography]
+    negative_examples: [caption metadata only]
+  layout_structure:
+    description: Edit count, placement, geometry, alignment, or structural composition.
+    positive_examples: [move elements, arrange a grid, draw a precise shape]
+    negative_examples: [global color grading]
+  scene_environment:
+    description: Edit the background, setting, weather, lighting, or scene content.
+    positive_examples: [replace sky, change room, add rain]
+    negative_examples: [local product recolor]
+  appearance_style:
+    description: Apply material, texture, palette, or artistic appearance changes.
+    positive_examples: [make metallic, apply watercolor style]
+    negative_examples: [repair damage]
+  restoration_enhancement:
+    description: Restore, extend, sharpen, denoise, colorize, or improve an image.
+    positive_examples: [remove scratches, outpaint, upscale]
+    negative_examples: [replace one object]
+  open_set:
+    description: Use only when no known family is adequate.
+    positive_examples: [novel edit outside the taxonomy]
+    negative_examples: [uncertain but still covered by a known family]
+
+operation_groups:
+  add_remove:
+    description: Add or remove content.
+    aliases: [add, insert, remove, delete, erase, addition, removal]
+  replace_modify:
+    description: Replace or modify a target without primarily changing layout.
+    aliases: [replace, modify, change, recolor, retouch, replacement, modification]
+  rearrange:
+    description: Move, resize, align, duplicate, or reorder content.
+    aliases: [move, resize, align, reorder, duplicate, reposition]
+  global_transform:
+    description: Apply a whole-image or broad appearance transform.
+    aliases: [restyle, relight, global color, style transfer]
+  restore_extend:
+    description: Restore missing/degraded content or extend the canvas.
+    aliases: [restore, enhance, outpaint, repair, extend, denoise, sharpen, upscale, colorize]
+  mixed:
+    description: Multiple operation groups are jointly essential.
+    aliases: []
+  open_set:
+    description: Operation cannot be represented by the known groups.
+    aliases: []
+
+input_modes:
+  single_image: One image; img_0 is deterministically the edit base.
+  multi_image_reference: Additional images guide identity, appearance, style, or content.
+  multi_image_composition: Multiple input images contribute content to the edited composition.
+  open_set: Multi-image relation is genuinely outside the known modes.
+
+open_set_reasons:
+  - unknown_task_family
+  - unknown_operation_group
+  - unknown_multi_image_relation
+  - insufficient_visual_evidence

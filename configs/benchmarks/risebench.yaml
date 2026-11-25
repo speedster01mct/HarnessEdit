@@ -1,0 +1,29 @@
+benchmarks_root: ../edit_benchmarks
+benchmark:
+  name: risebench
+  directory: RISEBench
+  annotations: datav2_total_w_subtask.json
+  images: data
+test_subset:
+  fraction: 0.10  # Fraction of the full native test pool; 1.0 runs all.
+  seed: 0
+judge:
+  # Model and endpoint inherit from the worker VLM in default.yaml > mllm.
+  enable_thinking: false
+  temperature: 0
+  max_tokens: 4096
+  image_max_side: 768
+  detail: high
+  timeout_seconds: 600
+  transport_retries: 1
+  format_retries: 1
+experiment:
+  prior_profile: reasoning  # Weak task-distribution preference; no default Workflow.
+  # Online n: tasks per experience update, shared by Quality and Full.
+  # Positive integer; auto uses the number of VLM task slots.
+  # Resume keeps the saved n; use a new output_root when changing it.
+  feedback_batch_size: 12
+  online_probe_trials_per_batch: 1  # Learning usage is recorded separately, excluded from main Cost.
+  routing_cost_scale: 1.0
+visualization:
+  main_metric: accuracy

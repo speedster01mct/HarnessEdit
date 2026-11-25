@@ -1,0 +1,31 @@
+benchmarks:
+- risebench
+- krisbench
+- imgedit
+- geditbench
+generators:
+- qwen_image_edit_local
+- flux2_klein_9b
+seed: 0
+service_groups: auto
+resume: true
+memory:
+  warmup_root: ../edit_benchmarks/warm_up
+  snapshots: {}
+router_checkpoints: {}
+category: main
+study: main
+methods:
+- direct
+- qwen-edit-pe
+- boogu-edit-prompt
+- hunyuan-promptenhancer-edit
+- editthinker
+- warm-online-full
+schema_version: 1
+output_root: outputs/main
+# Only runnable main-table methods are executed. Missing implementations remain explicit.
+paper_contract:
+  available: [direct, qwen-edit-pe, boogu-edit-prompt, hunyuan-promptenhancer-edit, editthinker, warm-online-full]
+  unavailable: [ATR, EditRefiner]
+  complete_table_reproduction: false

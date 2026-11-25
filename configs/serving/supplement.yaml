@@ -1,0 +1,2 @@
+vlm_gpus: [0, 1, 2, 3, 4, 5]
+generator_gpus: [6, 7]

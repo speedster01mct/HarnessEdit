@@ -1,0 +1,30 @@
+schema_version: 2
+study: tradeoff
+protocol: paper_5417_d_v2
+results_root: outputs/extensions/tradeoff_paper_v2
+warmup_root: ../edit_benchmarks/warm_up
+snapshots: {}
+services:
+  # Optional root/run_name; CLI: --service-root data/service_runs --run-name D
+  mode: auto
+  groups: auto
+  preset: configs/serving/supplement.yaml
+parallelism:
+  max_in_flight: 12
+generators: [flux2_klein_9b]
+benchmarks: [risebench]
+effective_lambdas: [0, 0.01, 0.02, 0.03, 0.05, 0.08]
+controls: [direct, warm-frozen]
+reference_lambda: 0.03
+seed: 0  # One reproducible run, no seed sweep.
+online:
+  feedback_batch_size: 12
+  probe_trials_per_batch: 1
+# Sampling fraction/count/seed come only from configs/benchmarks/<benchmark>.yaml.
+timing:
+  fallback:
+    enabled: false
+    stage_seconds: {SearchEvidence: 20.0, ConstructStructure: 10.0}
+    generator_seconds: {qwen_image_edit_local: 20.0, flux2_klein_9b: 5.0}
+  # Supply compatible measured timing references for this method version. No Train trials.
+  references: {}

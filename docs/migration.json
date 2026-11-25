@@ -1,0 +1,1823 @@
+{
+  "source": "../EditRouter",
+  "source_commit": "258384356664896679a805edb7b2c7761f49f5e5",
+  "files": [
+    {
+      "source": "src/editrouter/requirements.py",
+      "destination": "src/harnessedit/requirements.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/registries.py",
+      "destination": "src/harnessedit/registries.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/timing.py",
+      "destination": "src/harnessedit/timing.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/schemas.py",
+      "destination": "src/harnessedit/schemas.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/inputs.py",
+      "destination": "src/harnessedit/inputs.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/qualitative_services.py",
+      "destination": "src/harnessedit/serving/qualitative.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/__init__.py",
+      "destination": "src/harnessedit/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/config.py",
+      "destination": "src/harnessedit/config.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/qualitative.py",
+      "destination": "src/harnessedit/experiments/qualitative.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/execution_progress.py",
+      "destination": "src/harnessedit/execution_progress.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/method_identity.py",
+      "destination": "src/harnessedit/common/code_identity.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/services.py",
+      "destination": "src/harnessedit/serving/pool.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/diagnostics.py",
+      "destination": "src/harnessedit/diagnostics.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/artifacts.py",
+      "destination": "src/harnessedit/artifacts.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/qualitative_batch.py",
+      "destination": "src/harnessedit/experiments/qualitative_batch.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/profile/__init__.py",
+      "destination": "src/harnessedit/profile/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/profile/response.py",
+      "destination": "src/harnessedit/profile/response.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/profile/task_profiler.py",
+      "destination": "src/harnessedit/profile/task_profiler.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/profile/bucket.py",
+      "destination": "src/harnessedit/profile/bucket.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/profile/calibration.py",
+      "destination": "src/harnessedit/profile/calibration.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/baselines/__init__.py",
+      "destination": "src/harnessedit/baselines/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/baselines/prompt_edit.py",
+      "destination": "src/harnessedit/baselines/prompt_edit.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/baselines/editthinker.py",
+      "destination": "src/harnessedit/baselines/editthinker.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/baselines/prompts/QWEN_LICENSE.txt",
+      "destination": "src/harnessedit/baselines/prompts/QWEN_LICENSE.txt",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/baselines/prompts/NOTICE.md",
+      "destination": "src/harnessedit/baselines/prompts/NOTICE.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/baselines/prompts/sources.json",
+      "destination": "src/harnessedit/baselines/prompts/sources.json",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/baselines/prompts/editthinker.txt",
+      "destination": "src/harnessedit/baselines/prompts/editthinker.txt",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/baselines/prompts/boogu_edit_en.txt",
+      "destination": "src/harnessedit/baselines/prompts/boogu_edit_en.txt",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/baselines/prompts/qwen_edit.txt",
+      "destination": "src/harnessedit/baselines/prompts/qwen_edit.txt",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/baselines/prompts/BOOGU_LICENSE.txt",
+      "destination": "src/harnessedit/baselines/prompts/BOOGU_LICENSE.txt",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/memory/similarity.py",
+      "destination": "src/harnessedit/memory/similarity.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/memory/applicability.py",
+      "destination": "src/harnessedit/memory/applicability.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/memory/distillation.py",
+      "destination": "src/harnessedit/memory/distillation.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/memory/__init__.py",
+      "destination": "src/harnessedit/memory/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/memory/retrieval.py",
+      "destination": "src/harnessedit/memory/retrieval.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/memory/quality.py",
+      "destination": "src/harnessedit/memory/quality.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/memory/knowledge.py",
+      "destination": "src/harnessedit/memory/knowledge.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/memory/trajectory_store.py",
+      "destination": "src/harnessedit/memory/trajectory_store.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/memory/preference.py",
+      "destination": "src/harnessedit/memory/preference.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/runtime/__init__.py",
+      "destination": "src/harnessedit/runtime/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/runtime/factory.py",
+      "destination": "src/harnessedit/runtime/factory.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/runtime/direct.py",
+      "destination": "src/harnessedit/runtime/direct.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/runtime/orchestrator.py",
+      "destination": "src/harnessedit/runtime/orchestrator.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/runtime/generator_node.py",
+      "destination": "src/harnessedit/runtime/generator_node.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/__init__.py",
+      "destination": "src/harnessedit/knowledge/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skill_bank.py",
+      "destination": "src/harnessedit/knowledge/skill_bank.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skills/identity_form_preservation.md",
+      "destination": "src/harnessedit/knowledge/skills/identity_form_preservation.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skills/text_rendering.md",
+      "destination": "src/harnessedit/knowledge/skills/text_rendering.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skills/spatial_layout.md",
+      "destination": "src/harnessedit/knowledge/skills/spatial_layout.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skills/rule_solution.md",
+      "destination": "src/harnessedit/knowledge/skills/rule_solution.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skills/attribute_binding.md",
+      "destination": "src/harnessedit/knowledge/skills/attribute_binding.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skills/style_appearance_consistency.md",
+      "destination": "src/harnessedit/knowledge/skills/style_appearance_consistency.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skills/state_evolution.md",
+      "destination": "src/harnessedit/knowledge/skills/state_evolution.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skills/physical_effect_consistency.md",
+      "destination": "src/harnessedit/knowledge/skills/physical_effect_consistency.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skills/viewpoint_geometry.md",
+      "destination": "src/harnessedit/knowledge/skills/viewpoint_geometry.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skills/component_assembly.md",
+      "destination": "src/harnessedit/knowledge/skills/component_assembly.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/knowledge/skills/quantity_counting.md",
+      "destination": "src/harnessedit/knowledge/skills/quantity_counting.md",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/testing/__init__.py",
+      "destination": "src/harnessedit/testing/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/testing/fakes.py",
+      "destination": "src/harnessedit/testing/fakes.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/router/editrouter.py",
+      "destination": "src/harnessedit/router/harnessedit.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/router/prior.py",
+      "destination": "src/harnessedit/router/prior.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/router/mlp.py",
+      "destination": "src/harnessedit/router/mlp.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/router/__init__.py",
+      "destination": "src/harnessedit/router/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/router/llm.py",
+      "destination": "src/harnessedit/router/llm.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/router/latency.py",
+      "destination": "src/harnessedit/router/latency.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/router/plans.py",
+      "destination": "src/harnessedit/router/plans.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/router/candidate_policy.py",
+      "destination": "src/harnessedit/router/candidate_policy.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/router/workflow_plan.py",
+      "destination": "src/harnessedit/router/workflow_plan.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/router/proposal.py",
+      "destination": "src/harnessedit/router/proposal.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/backends/http_client.py",
+      "destination": "src/harnessedit/backends/http_client.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/backends/__init__.py",
+      "destination": "src/harnessedit/backends/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/backends/image_payloads.py",
+      "destination": "src/harnessedit/backends/image_payloads.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/backends/search.py",
+      "destination": "src/harnessedit/backends/search.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/backends/chat.py",
+      "destination": "src/harnessedit/backends/chat.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/backends/generator.py",
+      "destination": "src/harnessedit/backends/generator.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/__init__.py",
+      "destination": "src/harnessedit/training/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/distilled.py",
+      "destination": "src/harnessedit/training/distilled.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/runner.py",
+      "destination": "src/harnessedit/training/runner.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/partition.py",
+      "destination": "src/harnessedit/training/partition.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/paths.py",
+      "destination": "src/harnessedit/memory/layout.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/router_baselines.py",
+      "destination": "src/harnessedit/training/router_baselines.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/cache.py",
+      "destination": "src/harnessedit/training/cache.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/report.py",
+      "destination": "src/harnessedit/training/report.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/calibration.py",
+      "destination": "src/harnessedit/training/calibration.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/dev.py",
+      "destination": "src/harnessedit/training/dev.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/dataset.py",
+      "destination": "src/harnessedit/training/dataset.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/training/supplement.py",
+      "destination": "src/harnessedit/training/supplement.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/__init__.py",
+      "destination": "src/harnessedit/primitives/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/ground_target.py",
+      "destination": "src/harnessedit/primitives/ground_target.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/search.py",
+      "destination": "src/harnessedit/primitives/search.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/reason.py",
+      "destination": "src/harnessedit/primitives/reason.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/_base.py",
+      "destination": "src/harnessedit/primitives/_base.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/construct_structure.py",
+      "destination": "src/harnessedit/primitives/construct_structure.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/verify.py",
+      "destination": "src/harnessedit/primitives/verify.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/constrain.py",
+      "destination": "src/harnessedit/primitives/constrain.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/assemble_input.py",
+      "destination": "src/harnessedit/primitives/assemble_input.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/consult_skill.py",
+      "destination": "src/harnessedit/primitives/consult_skill.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/sketch/__init__.py",
+      "destination": "src/harnessedit/primitives/sketch/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/sketch/normalize.py",
+      "destination": "src/harnessedit/primitives/sketch/normalize.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/sketch/render.py",
+      "destination": "src/harnessedit/primitives/sketch/render.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/primitives/sketch/validate.py",
+      "destination": "src/harnessedit/primitives/sketch/validate.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/direct_pe.py",
+      "destination": "src/harnessedit/workflows/direct_pe.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/reasoned_pe.py",
+      "destination": "src/harnessedit/workflows/reasoned_pe.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/constrained_pe.py",
+      "destination": "src/harnessedit/workflows/constrained_pe.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/skill_guided_pe.py",
+      "destination": "src/harnessedit/workflows/skill_guided_pe.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/structure_pe.py",
+      "destination": "src/harnessedit/workflows/structure_pe.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/__init__.py",
+      "destination": "src/harnessedit/workflows/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/grounded_pe.py",
+      "destination": "src/harnessedit/workflows/grounded_pe.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/verify_pe.py",
+      "destination": "src/harnessedit/workflows/verify_pe.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/factory.py",
+      "destination": "src/harnessedit/workflows/factory.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/base.py",
+      "destination": "src/harnessedit/workflows/base.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/hybrid_pe.py",
+      "destination": "src/harnessedit/workflows/hybrid_pe.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/workflows/evidence_pe.py",
+      "destination": "src/harnessedit/workflows/evidence_pe.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/sampling.py",
+      "destination": "src/harnessedit/common/sampling.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/suite.py",
+      "destination": "src/harnessedit/experiments/recipes.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/learning.py",
+      "destination": "src/harnessedit/judging/learning.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/adapters.py",
+      "destination": "src/harnessedit/benchmarks/adapters.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/rubric.py",
+      "destination": "src/harnessedit/judging/rubric.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/__init__.py",
+      "destination": "src/harnessedit/judging/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/distilled.py",
+      "destination": "src/harnessedit/experiments/engine/learning.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/runner.py",
+      "destination": "src/harnessedit/experiments/engine/runner.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/judge.py",
+      "destination": "src/harnessedit/judging/cache.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/analysis_cache.py",
+      "destination": "src/harnessedit/experiments/engine/analysis_cache.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/images.py",
+      "destination": "src/harnessedit/common/images.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/visualize.py",
+      "destination": "src/harnessedit/reporting/plots.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/execution.py",
+      "destination": "src/harnessedit/experiments/engine/execution.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/paths.py",
+      "destination": "src/harnessedit/common/paths.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/online.py",
+      "destination": "src/harnessedit/experiments/engine/online.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/outcome.py",
+      "destination": "src/harnessedit/judging/outcome.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/prompts.py",
+      "destination": "src/harnessedit/judging/prompts.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/report.py",
+      "destination": "src/harnessedit/reporting/aggregate.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/modes.py",
+      "destination": "src/harnessedit/experiments/modes.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/planning.py",
+      "destination": "src/harnessedit/training/planning.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/progress.py",
+      "destination": "src/harnessedit/experiments/extensions/progress.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/cli.py",
+      "destination": "src/harnessedit/experiments/extensions/cli.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/__init__.py",
+      "destination": "src/harnessedit/experiments/extensions/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/knowledge_adaptation.py",
+      "destination": "src/harnessedit/experiments/extensions/continual.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/selections.py",
+      "destination": "src/harnessedit/experiments/extensions/selections.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/runtime_paths.py",
+      "destination": "src/harnessedit/serving/paths.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/options.py",
+      "destination": "src/harnessedit/experiments/options.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/tradeoff.py",
+      "destination": "src/harnessedit/experiments/extensions/tradeoff.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/services.py",
+      "destination": "src/harnessedit/serving/studies.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/report.py",
+      "destination": "src/harnessedit/reporting/studies.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/common.py",
+      "destination": "src/harnessedit/experiments/extensions/common.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/imgedit/__init__.py",
+      "destination": "src/harnessedit/benchmarks/imgedit/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/imgedit/scoring.py",
+      "destination": "src/harnessedit/benchmarks/imgedit/scoring.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/imgedit/judge.py",
+      "destination": "src/harnessedit/benchmarks/imgedit/judge.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/imgedit/visualize.py",
+      "destination": "src/harnessedit/benchmarks/imgedit/visualize.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/imgedit/prompts.py",
+      "destination": "src/harnessedit/benchmarks/imgedit/prompts.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/imgedit/report.py",
+      "destination": "src/harnessedit/benchmarks/imgedit/report.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/imgedit/dataset.py",
+      "destination": "src/harnessedit/benchmarks/imgedit/dataset.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/krisbench/__init__.py",
+      "destination": "src/harnessedit/benchmarks/krisbench/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/krisbench/scoring.py",
+      "destination": "src/harnessedit/benchmarks/krisbench/scoring.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/krisbench/judge.py",
+      "destination": "src/harnessedit/benchmarks/krisbench/judge.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/krisbench/visualize.py",
+      "destination": "src/harnessedit/benchmarks/krisbench/visualize.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/krisbench/prompts.py",
+      "destination": "src/harnessedit/benchmarks/krisbench/prompts.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/krisbench/report.py",
+      "destination": "src/harnessedit/benchmarks/krisbench/report.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/krisbench/dataset.py",
+      "destination": "src/harnessedit/benchmarks/krisbench/dataset.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/risebench/__init__.py",
+      "destination": "src/harnessedit/benchmarks/risebench/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/risebench/scoring.py",
+      "destination": "src/harnessedit/benchmarks/risebench/scoring.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/risebench/judge.py",
+      "destination": "src/harnessedit/benchmarks/risebench/judge.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/risebench/visualize.py",
+      "destination": "src/harnessedit/benchmarks/risebench/visualize.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/risebench/prompts.py",
+      "destination": "src/harnessedit/benchmarks/risebench/prompts.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/risebench/report.py",
+      "destination": "src/harnessedit/benchmarks/risebench/report.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/risebench/dataset.py",
+      "destination": "src/harnessedit/benchmarks/risebench/dataset.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/geditbench/__init__.py",
+      "destination": "src/harnessedit/benchmarks/geditbench/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/geditbench/scoring.py",
+      "destination": "src/harnessedit/benchmarks/geditbench/scoring.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/geditbench/judge.py",
+      "destination": "src/harnessedit/benchmarks/geditbench/judge.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/geditbench/visualize.py",
+      "destination": "src/harnessedit/benchmarks/geditbench/visualize.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/geditbench/prompts.py",
+      "destination": "src/harnessedit/benchmarks/geditbench/prompts.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/geditbench/report.py",
+      "destination": "src/harnessedit/benchmarks/geditbench/report.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/geditbench/dataset.py",
+      "destination": "src/harnessedit/benchmarks/geditbench/dataset.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/contracts.py",
+      "destination": "src/harnessedit/common/identity.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/contracts.py",
+      "destination": "src/harnessedit/common/costs.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/contracts.py",
+      "destination": "src/harnessedit/experiments/specs.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/contracts.py",
+      "destination": "src/harnessedit/common/samples.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/evaluation/contracts.py",
+      "destination": "src/harnessedit/judging/contracts.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/memory/snapshot.py",
+      "destination": "src/harnessedit/training/publication.py",
+      "action": "migrated"
+    },
+    {
+      "source": "src/editrouter/memory/snapshot.py",
+      "destination": "src/harnessedit/memory/snapshot.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/prepare_imgedit_bench.py",
+      "destination": "tools/prepare_imgedit_bench.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/demo_test.py",
+      "destination": "tools/demo_test.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/reparse_risebench.py",
+      "destination": "tools/reparse_risebench.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/train_warmup.py",
+      "destination": "scripts/train_warmup.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/train_router.py",
+      "destination": "scripts/train_router.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/serve_prompt_enhancer.py",
+      "destination": "src/harnessedit/serving/prompt_enhancer.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/run_supplement_study.py",
+      "destination": "scripts/run_supplement_study.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/calibrate_routing.py",
+      "destination": "scripts/calibrate_routing.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/test_generator_speed.py",
+      "destination": "tools/test_generator_speed.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/evaluate_benchmark.py",
+      "destination": "scripts/evaluate_benchmark.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/prepare_gedit_bench.py",
+      "destination": "tools/prepare_gedit_bench.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/services/__init__.py",
+      "destination": "src/harnessedit/serving/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/services/qwen3_vl.py",
+      "destination": "src/harnessedit/serving/qwen3_vl.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/services/image_edit.py",
+      "destination": "src/harnessedit/serving/image_edit.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/services/generator_adapters/qwen.py",
+      "destination": "src/harnessedit/serving/generator_adapters/qwen.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/services/generator_adapters/__init__.py",
+      "destination": "src/harnessedit/serving/generator_adapters/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/services/generator_adapters/flux.py",
+      "destination": "src/harnessedit/serving/generator_adapters/flux.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/services/generator_adapters/bagel.py",
+      "destination": "src/harnessedit/serving/generator_adapters/bagel.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/services/generator_adapters/common.py",
+      "destination": "src/harnessedit/serving/generator_adapters/common.py",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/run_qualitative_service.sh",
+      "destination": "scripts/run_qualitative_service.sh",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/run_benchmarks.sh",
+      "destination": "scripts/run_benchmarks.sh",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/run_warmup.sh",
+      "destination": "scripts/run_warmup.sh",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/run_qualitative.sh",
+      "destination": "scripts/run_qualitative.sh",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/serve.sh",
+      "destination": "src/harnessedit/serving/launch.sh",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/run_editthinker.sh",
+      "destination": "scripts/run_editthinker.sh",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/run_editrouter.sh",
+      "destination": "scripts/run_harnessedit.sh",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/run_knowledge_adaptation.sh",
+      "destination": "scripts/run_knowledge_adaptation.sh",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/test_generator_speed.sh",
+      "destination": "scripts/test_generator_speed.sh",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/serve_prompt_enhancer.sh",
+      "destination": "scripts/serve_prompt_enhancer.sh",
+      "action": "migrated"
+    },
+    {
+      "source": "scripts/run_tradeoff.sh",
+      "destination": "scripts/run_tradeoff.sh",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_qualitative.py",
+      "destination": "tests/test_qualitative.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_framework.py",
+      "destination": "tests/test_framework.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_experiment_suite.py",
+      "destination": "tests/test_experiment_suite.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_routing_objectives.py",
+      "destination": "tests/test_routing_objectives.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_supplement_studies.py",
+      "destination": "tests/test_supplement_studies.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_imgedit_benchmark.py",
+      "destination": "tests/test_imgedit_benchmark.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_profile_bucket.py",
+      "destination": "tests/test_profile_bucket.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_generator_generalization.py",
+      "destination": "tests/test_generator_generalization.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_gedit_benchmark.py",
+      "destination": "tests/test_gedit_benchmark.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/__init__.py",
+      "destination": "tests/__init__.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_risebench_visualization.py",
+      "destination": "tests/test_risebench_visualization.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_qualitative_batch.py",
+      "destination": "tests/test_qualitative_batch.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_services.py",
+      "destination": "tests/test_services.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_study_progress.py",
+      "destination": "tests/test_study_progress.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_model_pools.py",
+      "destination": "tests/test_model_pools.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_online.py",
+      "destination": "tests/test_online.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_routing_recovery.py",
+      "destination": "tests/test_routing_recovery.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_editthinker.py",
+      "destination": "tests/test_editthinker.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_evaluation_contracts.py",
+      "destination": "tests/test_evaluation_contracts.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_group_judge.py",
+      "destination": "tests/test_group_judge.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_reason_and_search.py",
+      "destination": "tests/test_reason_and_search.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_memory_retrieval.py",
+      "destination": "tests/test_memory_retrieval.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_budget_and_errors.py",
+      "destination": "tests/test_budget_and_errors.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_training.py",
+      "destination": "tests/test_training.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_workflow_optimization.py",
+      "destination": "tests/test_workflow_optimization.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_distilled_experience.py",
+      "destination": "tests/test_distilled_experience.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_latency_accuracy.py",
+      "destination": "tests/test_latency_accuracy.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_risebench.py",
+      "destination": "tests/test_risebench.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_artifact_outcome.py",
+      "destination": "tests/test_artifact_outcome.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_memory_applicability.py",
+      "destination": "tests/test_memory_applicability.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_pipeline.py",
+      "destination": "tests/test_pipeline.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_soft_routing.py",
+      "destination": "tests/test_soft_routing.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_task_routing.py",
+      "destination": "tests/test_task_routing.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_generator_safety.py",
+      "destination": "tests/test_generator_safety.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_generator_speed.py",
+      "destination": "tests/test_generator_speed.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_benchmark_sampling.py",
+      "destination": "tests/test_benchmark_sampling.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_workflows.py",
+      "destination": "tests/test_workflows.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/helpers.py",
+      "destination": "tests/helpers.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_router_baselines.py",
+      "destination": "tests/test_router_baselines.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_krisbench.py",
+      "destination": "tests/test_krisbench.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_scripts.py",
+      "destination": "tests/test_scripts.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_external_baselines.py",
+      "destination": "tests/test_external_baselines.py",
+      "action": "migrated"
+    },
+    {
+      "source": "tests/test_verify_prior.py",
+      "destination": "tests/test_verify_prior.py",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/skills.yaml",
+      "destination": "configs/runtime/skills.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/generators.yaml",
+      "destination": "configs/runtime/generators.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/taxonomy.yaml",
+      "destination": "configs/runtime/taxonomy.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/external_baselines.yaml",
+      "destination": "configs/runtime/external_baselines.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/default.yaml",
+      "destination": "configs/runtime/default.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/warmup.yaml",
+      "destination": "configs/training/warmup.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/experiments.yaml",
+      "destination": "configs/experiments/legacy.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/router_baselines.yaml",
+      "destination": "configs/training/router.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/routing_priors.yaml",
+      "destination": "configs/runtime/routing_priors.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/workflows.yaml",
+      "destination": "configs/runtime/workflows.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/studies/tradeoff.yaml",
+      "destination": "configs/experiments/extensions/tradeoff.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/studies/knowledge_adaptation.yaml",
+      "destination": "configs/experiments/extensions/continual.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/evaluation/imgedit.yaml",
+      "destination": "configs/benchmarks/imgedit.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/evaluation/risebench.yaml",
+      "destination": "configs/benchmarks/risebench.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/evaluation/krisbench.yaml",
+      "destination": "configs/benchmarks/krisbench.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "configs/evaluation/geditbench.yaml",
+      "destination": "configs/benchmarks/geditbench.yaml",
+      "action": "migrated"
+    },
+    {
+      "source": "cases/04_hybrid_restaurant_menu.jpg",
+      "destination": "examples/cases/04_hybrid_restaurant_menu.jpg",
+      "action": "migrated"
+    },
+    {
+      "source": "cases/03_skill_interleaved_chair_shadows.jpg",
+      "destination": "examples/cases/03_skill_interleaved_chair_shadows.jpg",
+      "action": "migrated"
+    },
+    {
+      "source": "cases/06_direct_red_pepper.jpg",
+      "destination": "examples/cases/06_direct_red_pepper.jpg",
+      "action": "migrated"
+    },
+    {
+      "source": "cases/02_constrained_occluded_sofa.jpg",
+      "destination": "examples/cases/02_constrained_occluded_sofa.jpg",
+      "action": "migrated"
+    },
+    {
+      "source": "cases/01_reasoned_clock.jpg",
+      "destination": "examples/cases/01_reasoned_clock.jpg",
+      "action": "migrated"
+    },
+    {
+      "source": "cases/README.txt",
+      "destination": "examples/cases/README.txt",
+      "action": "migrated"
+    },
+    {
+      "source": "cases/05_verify_parking_sign.jpg",
+      "destination": "examples/cases/05_verify_parking_sign.jpg",
+      "action": "migrated"
+    },
+    {
+      "source": "environment.yml",
+      "destination": "environments/environment.yml",
+      "action": "migrated"
+    },
+    {
+      "source": "environment_bagel.yml",
+      "destination": "environments/environment_bagel.yml",
+      "action": "migrated"
+    },
+    {
+      "source": "ROUTER_BASELINES_IMPLEMENTATION_PLAN.md",
+      "destination": "docs/legacy/ROUTER_BASELINES_IMPLEMENTATION_PLAN.md",
+      "action": "migrated"
+    },
+    {
+      "source": "ROUTING_STABILITY_OPTIMIZATION_PLAN.md",
+      "destination": "docs/legacy/ROUTING_STABILITY_OPTIMIZATION_PLAN.md",
+      "action": "migrated"
+    },
+    {
+      "source": "TIMING_FALLBACK_PLAN.md",
+      "destination": "docs/legacy/TIMING_FALLBACK_PLAN.md",
+      "action": "migrated"
+    },
+    {
+      "source": "SUPPLEMENT_STUDIES.md",
+      "destination": "docs/legacy/SUPPLEMENT_STUDIES.md",
+      "action": "migrated"
+    },
+    {
+      "source": "README.md",
+      "destination": "docs/legacy/README.md",
+      "action": "migrated"
+    },
+    {
+      "source": "QUALITATIVE_CASES.md",
+      "destination": "docs/legacy/QUALITATIVE_CASES.md",
+      "action": "migrated"
+    },
+    {
+      "source": "EVALUATION.md",
+      "destination": "docs/legacy/EVALUATION.md",
+      "action": "migrated"
+    },
+    {
+      "source": "FRAMEWORK.md",
+      "destination": "docs/legacy/FRAMEWORK.md",
+      "action": "migrated"
+    },
+    {
+      "source": "BASELINES.md",
+      "destination": "docs/legacy/BASELINES.md",
+      "action": "migrated"
+    },
+    {
+      "source": "QUALITATIVE_CASES_PLAN.md",
+      "destination": "docs/legacy/QUALITATIVE_CASES_PLAN.md",
+      "action": "migrated"
+    },
+    {
+      "source": "MEMORY_CATEGORY_AND_RETRIEVAL_REFACTOR_PLAN.md",
+      "destination": "docs/legacy/MEMORY_CATEGORY_AND_RETRIEVAL_REFACTOR_PLAN.md",
+      "action": "migrated"
+    },
+    {
+      "source": "LATENCY_AND_RISE_ACCURACY_REVISION_PLAN.md",
+      "destination": "docs/legacy/LATENCY_AND_RISE_ACCURACY_REVISION_PLAN.md",
+      "action": "migrated"
+    },
+    {
+      "source": "EDITTHINKER.md",
+      "destination": "docs/legacy/EDITTHINKER.md",
+      "action": "migrated"
+    },
+    {
+      "source": "ARCHITECTURE.md",
+      "destination": "docs/legacy/ARCHITECTURE.md",
+      "action": "migrated"
+    },
+    {
+      "source": "run.py",
+      "destination": "src/harnessedit/edit.py",
+      "action": "migrated"
+    },
+    {
+      "source": "reports/e_measured_20261122/E_measured_comparison.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/E_measured_comparison.csv"
+    },
+    {
+      "source": "reports/e_measured_20261122/build_figures.py",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/build_figures.py"
+    },
+    {
+      "source": "reports/e_measured_20261122/provenance.json",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/provenance.json"
+    },
+    {
+      "source": "reports/e_measured_20261122/E_joint_relative_improvement.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/E_joint_relative_improvement.pdf"
+    },
+    {
+      "source": "reports/e_measured_20261122/E_joint_relative_improvement.png",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/E_joint_relative_improvement.png"
+    },
+    {
+      "source": "reports/e_measured_20261122/README.md",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/README.md"
+    },
+    {
+      "source": "reports/e_measured_20261122/measured_summary.json",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/measured_summary.json"
+    },
+    {
+      "source": "reports/e_measured_20261122/legacy_figures/E_5_2_quality.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/legacy_figures/E_5_2_quality.pdf"
+    },
+    {
+      "source": "reports/e_measured_20261122/legacy_figures/README.md",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/legacy_figures/README.md"
+    },
+    {
+      "source": "reports/e_measured_20261122/legacy_figures/E_5_4_quality_cost.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/legacy_figures/E_5_4_quality_cost.pdf"
+    },
+    {
+      "source": "reports/e_measured_20261122/legacy_figures/E_5_2_quality.png",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/legacy_figures/E_5_2_quality.png"
+    },
+    {
+      "source": "reports/e_measured_20261122/legacy_figures/E_5_4_quality_cost.png",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/e_measured_20261122/legacy_figures/E_5_4_quality_cost.png"
+    },
+    {
+      "source": "reports/de_forecast_20261122/D_tradeoff_forecast.png",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/D_tradeoff_forecast.png"
+    },
+    {
+      "source": "reports/de_forecast_20261122/provenance.json",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/provenance.json"
+    },
+    {
+      "source": "reports/de_forecast_20261122/D_forecast.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/D_forecast.csv"
+    },
+    {
+      "source": "reports/de_forecast_20261122/D_LAMBDA_NUMERICAL_EXAMPLES.md",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/D_LAMBDA_NUMERICAL_EXAMPLES.md"
+    },
+    {
+      "source": "reports/de_forecast_20261122/build_forecast.py",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/build_forecast.py"
+    },
+    {
+      "source": "reports/de_forecast_20261122/README.md",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/README.md"
+    },
+    {
+      "source": "reports/de_forecast_20261122/E_latency_forecast.png",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/E_latency_forecast.png"
+    },
+    {
+      "source": "reports/de_forecast_20261122/E_scenario_span.png",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/E_scenario_span.png"
+    },
+    {
+      "source": "reports/de_forecast_20261122/E_scenario_span.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/E_scenario_span.pdf"
+    },
+    {
+      "source": "reports/de_forecast_20261122/E_continual_forecast.png",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/E_continual_forecast.png"
+    },
+    {
+      "source": "reports/de_forecast_20261122/E_forecast.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/E_forecast.csv"
+    },
+    {
+      "source": "reports/de_forecast_20261122/D_tradeoff_forecast.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/D_tradeoff_forecast.pdf"
+    },
+    {
+      "source": "reports/de_forecast_20261122/forecast_template.md",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/forecast_template.md"
+    },
+    {
+      "source": "reports/de_forecast_20261122/E_latency_forecast.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/E_latency_forecast.pdf"
+    },
+    {
+      "source": "reports/de_forecast_20261122/E_continual_forecast.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/E_continual_forecast.pdf"
+    },
+    {
+      "source": "reports/de_forecast_20261122/paper_anchors.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/reports/de_forecast_20261122/paper_anchors.csv"
+    },
+    {
+      "source": "harness_results/metrics.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/metrics.csv"
+    },
+    {
+      "source": "harness_results/experience_transfer.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/experience_transfer.csv"
+    },
+    {
+      "source": "harness_results/router_ablation.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/router_ablation.csv"
+    },
+    {
+      "source": "harness_results/manifest.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/manifest.csv"
+    },
+    {
+      "source": "harness_results/README.md",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/README.md"
+    },
+    {
+      "source": "harness_results/qualitative_examples.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/qualitative_examples.csv"
+    },
+    {
+      "source": "harness_results/online_totals.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/online_totals.csv"
+    },
+    {
+      "source": "harness_results/online_curves.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/online_curves.csv"
+    },
+    {
+      "source": "harness_results/routing_overall.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/routing_overall.csv"
+    },
+    {
+      "source": "harness_results/frozen_objectives.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/frozen_objectives.csv"
+    },
+    {
+      "source": "harness_results/comparisons.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/comparisons.csv"
+    },
+    {
+      "source": "harness_results/workflows.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/workflows.csv"
+    },
+    {
+      "source": "harness_results/routing_categories.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/routing_categories.csv"
+    },
+    {
+      "source": "harness_results/main_results.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/main_results.csv"
+    },
+    {
+      "source": "harness_results/experiment_settings.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/experiment_settings.csv"
+    },
+    {
+      "source": "harness_results/memory_ablation.csv",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harness_results/memory_ablation.csv"
+    },
+    {
+      "source": "harnessedit_results/.DS_Store",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harnessedit_results/.DS_Store"
+    },
+    {
+      "source": "harnessedit_results/figures/routing_ablation_scatter.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harnessedit_results/figures/routing_ablation_scatter.pdf"
+    },
+    {
+      "source": "harnessedit_results/figures/online_three_runs_accuracy.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harnessedit_results/figures/online_three_runs_accuracy.pdf"
+    },
+    {
+      "source": "harnessedit_results/figures/routing_pies_2x2.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harnessedit_results/figures/routing_pies_2x2.pdf"
+    },
+    {
+      "source": "harnessedit_results/figures/online_three_runs_legend.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harnessedit_results/figures/online_three_runs_legend.pdf"
+    },
+    {
+      "source": "harnessedit_results/figures/online_three_runs_latency.pdf",
+      "destination": null,
+      "action": "removed_experiment_artifact_at_user_request",
+      "previous_destination": "archive/harnessedit_results/figures/online_three_runs_latency.pdf"
+    },
+    {
+      "source": "src/editrouter/evaluation/online.py",
+      "destination": "src/harnessedit/common/concurrency.py",
+      "action": "extracted_shared_implementation"
+    },
+    {
+      "source": "src/editrouter/evaluation/paths.py",
+      "destination": "src/harnessedit/experiments/paths.py",
+      "action": "extracted_shared_implementation"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/common.py",
+      "destination": "src/harnessedit/common/records.py",
+      "action": "extracted_shared_implementation"
+    },
+    {
+      "source": "src/editrouter/evaluation/studies/common.py",
+      "destination": "src/harnessedit/serving/topology.py",
+      "action": "extracted_shared_implementation"
+    },
+    {
+      "source": "src/editrouter/evaluation/execution.py",
+      "destination": "src/harnessedit/serving/health.py",
+      "action": "extracted_shared_implementation"
+    },
+    {
+      "source": "src/editrouter/training/distilled.py",
+      "destination": "src/harnessedit/memory/backends.py",
+      "action": "extracted_shared_implementation"
+    },
+    {
+      "source": "src/editrouter/profile/task_profiler.py",
+      "destination": "src/harnessedit/common/usage.py",
+      "action": "extracted_shared_implementation"
+    }
+  ],
+  "excluded": [
+    ".git",
+    "models (weights remain external)",
+    "data (existing runtime state)",
+    "__pycache__"
+  ],
+  "coverage": {
+    "required_source_files": 273,
+    "unmapped": [],
+    "intentionally_removed_experiment_artifact_files": 50
+  },
+  "artifact_cleanup": {
+    "scope": [
+      "archive/",
+      "outputs/smoke/"
+    ],
+    "reason": "User requested removal of all experiment results from harnessedit",
+    "preserved_cases": [
+      "../EditRouter/cases/",
+      "examples/cases/"
+    ]
+  }
+}

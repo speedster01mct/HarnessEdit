@@ -1,0 +1,30 @@
+collection_plan: null  # Optional shared plans/train directory; default: dataset_root/collection_plans/<protocol_id>.
+dataset_root: ../edit_benchmarks/warm_up
+seed: 0  # Shuffle within categories, then interleave; resume keeps the saved order.
+distillation: {}  # Optional overrides of default.yaml > routing.experience.distillation.
+collection:
+  dense_per_category: 8
+  workflow_trials: 3
+  include_direct: true
+dev:
+  enabled: true
+  memory_variants: [both]  # Optional: [cases, principles, both]; Cold is always included.
+  collection: selected_workflow
+  empty_memory_rerank: false  # Dev-only control for the extra decision call; no Memory or feedback.
+  objective: full
+  tune_policy: false
+judge:
+  protocol: strict-atomic-scorecard
+  use_reference_targets: false
+  transport_retries: 1
+  format_retries: 1
+  image_max_side: 768
+  max_tokens: 4096
+  timeout_seconds: 600
+readiness:
+  max_unscored_trials: 10
+  min_valid_task_fraction: 0.90
+experiment:
+  service_groups: auto  # All registered VLMs; distillation probes VLM health ports if the manifest is absent.
+  resume: true
+# Two machines: --collect --part part1 / part2; combine history/<id>/parts before --distill-only.

@@ -1,0 +1,66 @@
+# Each runtime selects one generator. paths are relative to EditRouter/.
+qwen_image_edit_local:
+  enabled: true
+  supports_multi_image: true
+  provider: qwen_image_edit
+  base_url: http://127.0.0.1:8008/v1
+  model: Qwen-Image-2.1
+  model_path: ../models/generators/Qwen-Image-2.1
+  revision: local
+  generation_modes: [image2image]
+  default_params:
+    seed: 0
+    steps: 40
+    # Official 2.1 defaults: 40 steps, no classifier-free guidance.
+    true_cfg_scale: 1.0
+    use_kv_cache: true
+    output_resolution: 1024
+    max_reference_size: 2048
+    # Keep a generous deadline without retrying an expensive edit automatically.
+    timeout: 1800
+    # Never duplicate an expensive generation automatically after transport failure.
+    max_retries: 0
+
+flux2_klein_9b:
+  enabled: true
+  supports_multi_image: true
+  provider: flux2_klein
+  base_url: http://127.0.0.1:8008/v1
+  model: FLUX.2-klein-9B
+  model_path: ../models/generators/FLUX.2-klein-9B
+  revision: local
+  generation_modes: [image2image]
+  default_params:
+    seed: 0
+    steps: 4
+    guidance_scale: 1.0
+    output_resolution: 1024
+    max_reference_size: 2048
+    timeout: 1800
+    max_retries: 0
+
+bagel_7b_mot:
+  enabled: true
+  supports_multi_image: true
+  provider: bagel
+  base_url: http://127.0.0.1:8008/v1
+  model: BAGEL-7B-MoT
+  model_path: ../models/generators/BAGEL-7B-MoT
+  code_root: ../third_party/Bagel
+  revision: local
+  generation_modes: [image2image]
+  default_params:
+    seed: 0
+    steps: 50
+    cfg_text_scale: 4.0
+    cfg_img_scale: 1.5
+    cfg_interval: [0.4, 1.0]
+    cfg_renorm_min: 0.0
+    cfg_renorm_type: global
+    timestep_shift: 3.0
+    think: false
+    enable_taylorseer: false
+    output_resolution: 1024
+    max_reference_size: 2048
+    timeout: 1800
+    max_retries: 0

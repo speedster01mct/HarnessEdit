@@ -1,0 +1,29 @@
+# Native BAGEL dependencies are isolated from the Qwen/FLUX environment.
+# After creating this base environment, install flash-attn==2.5.8 separately
+# with --no-build-isolation --no-deps; see README.md for the complete command.
+name: bagel
+channels:
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - torch==2.5.1
+      - torchvision==0.20.1
+      - transformers==4.49.0
+      - accelerate==1.4.0
+      - safetensors==0.4.5
+      - numpy==1.24.4
+      - Pillow==11.2.1
+      - PyYAML==6.0.2
+      - requests==2.32.3
+      - sentencepiece==0.1.99
+      - einops==0.8.1
+      - scipy==1.10.1
+      - decord==0.6.0
+      - opencv-python==4.7.0.72
+      - fastapi==0.115.12
+      - uvicorn==0.34.2
+      - ninja
+      - packaging
+      - wheel

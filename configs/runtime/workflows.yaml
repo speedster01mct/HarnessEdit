@@ -1,0 +1,90 @@
+DirectPE:
+  workflow_id: W0
+  enabled: true
+  required_generation_mode: image2image
+  required_backends: []
+  max_pe_calls: 6
+  max_generator_calls: 1
+  max_repairs: 0
+  verify_policy: never
+  timeout_seconds: 2100
+GroundedPE:
+  workflow_id: W1
+  enabled: true
+  required_generation_mode: image2image
+  required_backends: []
+  max_pe_calls: 6
+  max_generator_calls: 1
+  max_repairs: 0
+  verify_policy: never
+  timeout_seconds: 2100
+ReasonedPE:
+  workflow_id: W2
+  enabled: true
+  required_generation_mode: image2image
+  required_backends: []
+  max_pe_calls: 6
+  max_generator_calls: 1
+  max_repairs: 0
+  verify_policy: never
+  timeout_seconds: 2100
+ConstrainedPE:
+  workflow_id: W3
+  enabled: true
+  required_generation_mode: image2image
+  required_backends: []
+  max_pe_calls: 6
+  max_generator_calls: 1
+  max_repairs: 0
+  verify_policy: never
+  timeout_seconds: 4200
+EvidencePE:
+  workflow_id: W4
+  enabled: true
+  required_generation_mode: image2image
+  required_backends: [search]
+  max_pe_calls: 6
+  max_generator_calls: 1
+  max_repairs: 0
+  verify_policy: never
+  timeout_seconds: 4200
+SkillGuidedPE:
+  workflow_id: W5
+  enabled: true
+  required_generation_mode: image2image
+  required_backends: [guidance_skills]
+  max_pe_calls: 6
+  max_generator_calls: 1
+  max_repairs: 0
+  verify_policy: never
+  timeout_seconds: 4200
+StructurePE:
+  workflow_id: W7
+  enabled: true
+  required_generation_mode: image2image
+  required_backends: [structure, renderer]
+  max_pe_calls: 6
+  max_generator_calls: 1
+  max_repairs: 0
+  verify_policy: never
+  timeout_seconds: 4200
+HybridPE:
+  workflow_id: W8
+  enabled: true
+  required_generation_mode: image2image
+  required_backends: []
+  max_pe_calls: 6
+  max_generator_calls: 1
+  max_repairs: 0
+  verify_policy: never
+  timeout_seconds: 4200
+VerifyPE:
+  workflow_id: W9
+  enabled: true
+  required_generation_mode: image2image
+  required_backends: []
+  max_pe_calls: 2
+  max_generator_calls: 2
+  max_repairs: 0
+  verify_policy: never
+  timeout_seconds: 4200

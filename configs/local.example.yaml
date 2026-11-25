@@ -1,0 +1,11 @@
+# Copy to configs/local.yaml (ignored). Only deployment fields are accepted.
+paths:
+  models_root: ../models
+  benchmarks_root: ../edit_benchmarks
+  warmup_root: ../edit_benchmarks/warm_up
+# default:
+#   mllm:
+#     base_url: http://127.0.0.1:8011/v1
+# generators:
+#   qwen_image_edit_local:
+#     model_path: /absolute/path/to/Qwen-Image-2.1

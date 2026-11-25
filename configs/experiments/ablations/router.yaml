@@ -1,0 +1,25 @@
+benchmarks:
+- risebench
+- krisbench
+- imgedit
+- geditbench
+generators:
+- qwen_image_edit_local
+- flux2_klein_9b
+seed: 0
+service_groups: auto
+resume: true
+memory:
+  warmup_root: ../edit_benchmarks/warm_up
+  snapshots: {}
+router_checkpoints: {}
+category: ablation
+study: router
+methods:
+- direct
+- cold-frozen
+- llm-router
+- mlp-router
+- warm-frozen
+schema_version: 1
+output_root: outputs/ablations/router

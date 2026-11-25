@@ -1,0 +1,29 @@
+benchmarks:
+- risebench
+- krisbench
+- imgedit
+- geditbench
+generators:
+- flux2_klein_9b
+- bagel_7b_mot
+seed: 0
+service_groups: auto
+resume: true
+memory:
+  warmup_root: ../edit_benchmarks/warm_up
+  snapshots: {}
+router_checkpoints: {}
+category: extension
+study: transfer
+methods:
+- direct
+- cold-frozen
+- warm-frozen-transfer
+- warm-frozen-local
+transfer:
+  source_generator: qwen_image_edit_local
+  target_generators:
+  - flux2_klein_9b
+  - bagel_7b_mot
+schema_version: 1
+output_root: outputs/extensions/transfer

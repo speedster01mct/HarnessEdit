@@ -1,0 +1,193 @@
+signature_llm:
+  default: qwen3_vl_analyzer
+  base_url: http://127.0.0.1:8011/v1
+  model: Qwen3.8-27B
+  api_key_env: ""
+  default_params:
+    temperature: 0.0
+    max_tokens: 3072
+    stage_max_tokens:
+      TaskProfiler: 2560
+      RouteGuidance: 768
+    enable_thinking: false
+    timeout: 180
+    max_retries: 1
+    input_token_price: 0.0
+    output_token_price: 0.0
+
+mllm:
+  default: qwen3_vl
+  base_url: http://127.0.0.1:8011/v1
+  model: Qwen3.8-27B
+  api_key_env: ""
+  default_params:
+    temperature: 0.0
+    # Atomic Verify returns one evidence-bearing judgment per checklist item.
+    max_tokens: 4096
+    stage_max_tokens:
+      GroundTarget: 768
+      Reason: 1536
+      Constrain: 768
+      SearchPlan: 512
+      SearchEvidence: 1024
+      AssembleInput: 1024
+      Verify: 4096
+    enable_thinking: false
+    timeout: 180
+    max_retries: 1
+    input_token_price: 0.0
+    output_token_price: 0.0
+
+evaluator:
+  default: qwen3_vl_evaluator
+  # Reuse this worker's already loaded VLM; no additional Judge GPU/model.
+  # Model, endpoint and authentication inherit from mllm; configure scoring only.
+  max_retries: 1
+  default_params:
+    temperature: 0.0
+    # Strict judging includes dimension-specific reasons and independent checks.
+    max_tokens: 4096
+    enable_thinking: false
+    timeout: 600
+    max_retries: 1
+    input_token_price: 0.0
+    output_token_price: 0.0
+
+profiler:
+  max_retries: 2
+  recover_on_failure: true  # Retain original intent after bounded analyzer failures.
+
+generator:
+  name: qwen_image_edit_local
+
+routing:
+  prior_profile: auto
+  prior_strength: 0.02  # Bounded domain preference, scaled by task fit; not a required starting route.
+  experience:
+    snapshot: null
+    use_cases: true
+    use_principles: true
+    max_cases: 3
+    max_context_rules: 4
+    max_general_rules: 1
+    max_prefix_bytes: 12000
+    calibration:
+      offline_weight: 0.08
+      online_weight: 0.10
+      support_shrinkage: 4
+      tie_margin: 0.02
+    min_similarity: 0.45  # Within a task family; operation, input mode and demand tags are soft features.
+    distillation:
+      max_rules_per_family: 18
+      max_rules_per_call: 8
+      chunk_bytes: 24000
+      max_tokens: 4096
+      max_retries: 1
+      timeout_seconds: 600
+  signature_axis_weights:
+    target_grounding_need: 1.0
+    reasoning_need: 1.0
+    constraint_need: 1.1
+    external_evidence_need: 1.0
+    domain_guidance_need: 1.0
+    region_control_need: 1.1
+    structure_control_need: 1.1
+    verification_need: 1.0
+  prior:
+    max_quality_gain: 0.35
+    redundancy_weight: 0.04
+    # Baseline capability assumptions, not measured success rates.
+    direct_capabilities:
+      target_grounding_need: 0.30
+      reasoning_need: 0.35
+      constraint_need: 0.30
+      external_evidence_need: 0.0
+      domain_guidance_need: 0.40
+      region_control_need: 0.25
+      structure_control_need: 0.35
+  utility:
+    objective: full
+    quality_weights:
+      edit_success: 0.50
+      preservation: 0.30
+      visual_quality: 0.20
+    cost_weights: {}  # Legacy usage diagnostics only; routing uses measured time.
+    latency_weight: 0.03  # Penalty per additional Direct-equivalent latency.
+  latency:
+    directory: outputs/cache/latency
+    profile: default
+    reuse_analysis: false  # Measure a fresh analysis in each benchmark setting.
+
+warmup:
+  workflow_trials: 3
+  coverage:
+    cost: 0.15
+    missing_coverage: 0.10
+    planned_coverage: 0.08
+    uncertainty: 0.04
+    overlap: 0.08
+
+search:
+  enabled: true
+  default: serper_search
+  base_url: https://google.serper.dev
+  api_key: "1ce5e6d67ff26193a686e11afeb7e2e848cd1a14"
+  api_key_env: SERPER_API_KEY
+  default_params:
+    max_conditions: 4
+    candidate_pool_size: 3
+    max_candidate_pool_size: 6
+    max_query_attempts: 2
+    adaptive_modalities: true
+    analyze_before_search: true
+    planner_uses_images: false
+    semantic_validation: true
+    semantic_validation_retries: 1  # Shared extra-call cap per SearchEvidence, clamped to 0–1.
+    min_semantic_confidence: 0.75
+    require_evidence: true
+    progress: true
+    max_seconds: 300
+    fetch_pages: auto  # Fetch one relevant page when a snippet cannot supply precise context.
+    download_images: true
+    download_dir: outputs/cache/search
+    max_download_requests: 6
+    max_page_bytes: 2097152
+    max_text_chars: 4000
+    max_image_bytes: 20971520
+    max_image_pixels: 40000000
+    timeout: 15
+    max_retries: 2
+    connect_timeout: 5
+    content_timeout: 10
+    content_max_retries: 1
+    content_deadline_seconds: 20
+
+structure:
+  enabled: true
+  backend: qwen3_vl_structure
+  base_url: http://127.0.0.1:8011/v1
+  model: Qwen3.8-27B
+  api_key_env: ""
+  renderer_enabled: true
+  temperature: 0.0
+  max_tokens: 3072
+  enable_thinking: false
+  max_retries: 1
+  max_repair_attempts: 1
+  sketch_type: layout_v1  # Bounded normalized geometry; svg/html_css are explicit legacy modes.
+  uses_all_images: false
+  guide_mode: raw
+  overlay_opacity: 0.68
+  max_elements: 256
+  max_text_nodes: 64
+  max_code_bytes: 262144
+  timeout: 180
+
+paths:
+  logs: outputs/runtime
+
+configs:
+  workflows: workflows.yaml
+  generators: generators.yaml
+  skills: skills.yaml
+  taxonomy: taxonomy.yaml

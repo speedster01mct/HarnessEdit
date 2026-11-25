@@ -1,0 +1,34 @@
+schema_version: 2
+study: knowledge-adaptation
+results_root: outputs/extensions/continual
+warmup_root: ../edit_benchmarks/warm_up
+snapshots: {}
+services:
+  # Optional root/run_name; CLI: --service-root data/service_runs --run-name E
+  mode: auto
+  groups: auto
+  preset: configs/serving/supplement.yaml
+generators: [qwen_image_edit_local, flux2_klein_9b]
+parallelism:
+  max_in_flight: 12
+effective_lambda: 0.0225
+seed: 0  # One four-benchmark stream per Generator.
+online:
+  feedback_batch_size: 12
+  probe_trials_per_batch: 1
+# Optional read-only experiment directories, never scheduled for execution:
+# historical_results:
+#   qwen_image_edit_local:
+#     risebench:
+#       cold-frozen: /path/to/existing/cold-frozen
+#       warm-online: /path/to/existing/standalone-warm-online
+historical_results: {}
+# Sampling fraction/count/seed come only from configs/benchmarks/<benchmark>.yaml.
+timing:
+  references: {}
+  fallback:
+    enabled: true
+    stage_seconds: {SearchEvidence: 20.0, ConstructStructure: 10.0}
+    generator_seconds: {qwen_image_edit_local: 20.0, flux2_klein_9b: 5.0}
+continual:
+  sequence: [imgedit, risebench, krisbench, geditbench]

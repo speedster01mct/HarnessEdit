@@ -1,0 +1,31 @@
+# 验证记录
+
+日期：2026-11-25。
+
+清理说明：下文保留历史代码验证记录。用户随后要求清除实验结果，`archive/` 与 `outputs/smoke/` 已删除；代码、配置、测试及两处案例输入均通过内容哈希核对，未发生改动。
+
+## 0.2：论文审计优化
+
+- 完整回归：**617 passed**，215.77 秒；保留 24 项既有依赖警告。随后增加两项专项测试，当前 `test_method_optimization.py` **24 passed**（其中 22 项已包含在全量回归中），当前共 619 项用例均已验证。
+- 结构资格与依赖、受限 LayoutSpec、稀疏渲染、图像角色、颜色保持、只读快照及祖先资产失效、延后记忆上下文、Hybrid 边界、D 控制组和配对窗口均有离线回归。
+- `pyflakes` 检查活动源码、脚本、工具、测试钩子和新增专项文件通过；15 个 Shell 脚本通过 `bash -n`。
+- 正式 runtime factory 的 Fake 离线演示通过。未使用真实生成器的演示分数作为效果证据。
+- 重新构建并在 `/tmp` 独立环境安装 **0.2.0 wheel**；在源码目录之外读取打包配置与 11 个技能，运行默认稀疏 StructurePE，通过 `pillow_layout` 渲染并只调用一次编辑器。
+- wheel 的 216 个 Python / 技能 / Prompt / 服务资源文件与最终源码逐字节一致；安装后 CLI 包含 `--evaluate`，论文 D 配方包含六档 λ 和 Direct / Frozen 对照。
+- 原 `EditRouter/` 的 `git status --porcelain` 仍为空。论文 PDF、历史结果和旧 M0 没有被覆盖。
+
+实现说明见 [IMPLEMENTATION_20261125.md](IMPLEMENTATION_20261125.md)，固定模板从代码导出到 [METHOD_CONTRACT_V2.json](METHOD_CONTRACT_V2.json)。未执行真实 GPU 生成、正式 benchmark 或重新训练，尚无融合质量或实测提速结论。
+
+## 0.1：初次目录重整的历史验证
+
+- 完整回归：`PYTHONPATH=src python -m pytest -q --disable-warnings --tb=short`，**593 passed**，211.97 秒。保留 24 项依赖库警告，没有跳过失败用例。
+- 全新目录验证：仅复制 `src/`、`configs/`、`tests/` 和 `pyproject.toml` 到 `/tmp`，不复制旧项目及运行状态，结构与基础运行检查 **27 passed**。测试钩子会创建必要的临时目录。
+- 静态检查：`pyflakes` 检查活动源码、启动脚本、工具与测试启动钩子通过；所有 Shell 入口逐个通过 `bash -n`。
+- 离线演示：正式 runtime factory 注入 Fake 后端后完成输入 → 分析 → 路由 → 工作流 → 图像 → 产物链路。
+- wheel 验证：构建并安装到 `/tmp` 独立虚拟环境，在源码目录之外读取默认运行 / benchmark 配置、加载 11 个技能、计算方法身份并完成离线编辑。未导入旧 `editrouter` 包或 Torch。
+- 安装后的 CLI：使用外部 benchmark 路径完成 RISE / Direct 的 main dry-run，状态 `dry_run`、1 个计划 job、`model_calls=0`。
+- wheel 内的 Python、Prompt、技能及服务启动器内容与最终源码逐文件一致。
+- 初次迁移时清单覆盖 273 项需要核对的源文件，没有未映射源文件或失效目标路径。之后按用户要求删除了历史归档副本，清单中对应的 50 项已标记为主动移除。
+- 原 `EditRouter/` 的 `git status --porcelain` 为空，与修改前一致。
+
+本次没有启动真实 GPU 模型，没有执行正式主实验、消融、D/E，也没有下载权重或重新训练 M0。以上结果证明代码与离线执行协议的回归和安装可用性，不表示已经获得新的模型实验结果。

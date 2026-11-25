@@ -1,0 +1,50 @@
+# Specialized baselines use dedicated weights; prompt-only controls use the worker VLM.
+editthinker:
+  model: EditThinker-8B
+  model_path: ../models/vlms/EditThinker-8B
+  revision: 1e873a56f3cba227d22d92584acfd07095c66959
+  prompt_path: src/harnessedit/baselines/prompts/editthinker.txt
+  base_urls: [http://127.0.0.1:8079/v1, http://127.0.0.1:8089/v1]
+  max_edit_turns: 5  # Includes the initial Direct edit; at most four feedback calls.
+  feedback_attempts: 3  # Only retry invalid/failed feedback, never Generator edits.
+  enable_thinking: true
+  max_tokens: 4096
+  temperature: 0.7
+  top_p: 0.8
+  top_k: 20
+  timeout_seconds: 600
+
+qwen-edit-pe:
+  model: Qwen-Image-2.1-PE-I2I
+  model_path: ../models/vlms/Qwen-Image-2.1-PE-I2I
+  revision: 72927bc08afc99b7888ceb7d7d51a12db3700bbd
+  base_urls: [http://127.0.0.1:8079/v1, http://127.0.0.1:8089/v1]
+  enable_thinking: true
+  max_tokens: 24000
+  temperature: 1.0
+  top_p: 0.95
+  top_k: 20
+  image_max_pixels: 1048576
+  seed: 42
+  timeout_seconds: 1800
+
+qwen-edit-prompt:
+  max_tokens: 2048
+  temperature: 0.0
+  timeout_seconds: 300
+
+boogu-edit-prompt:
+  max_tokens: 2048
+  temperature: 0.0
+  timeout_seconds: 300
+
+hunyuan-promptenhancer-edit:
+  model: PromptEnhancer-Img2img-Edit
+  model_path: ../models/vlms/PromptEnhancer-Img2img-Edit
+  revision: 00e494dad301ac00b33bea149fdf0340aec2a177
+  # Dedicated enhancer service(s); never put them in the framework VLM pool.
+  base_urls: [http://127.0.0.1:8079/v1]
+  max_tokens: 2048
+  temperature: 0.1
+  top_p: 0.9
+  timeout_seconds: 600

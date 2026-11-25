@@ -1,0 +1,8 @@
+# Soft distribution preferences, multiplied by task fit and bounded by prior_strength.
+generic: {}
+# RISE: emphasize deriving the requested final state.
+reasoning: {ReasonedPE: 1.3, SkillGuidedPE: 0.75}
+# KRIS: reasoning first, with retrieval and reusable methods when relevant.
+knowledge_reasoning: {ReasonedPE: 1.3, SkillGuidedPE: 0.8, EvidencePE: 1.0}
+# GEdit / ImgEdit: direct edits, precise target binding and output correction.
+basic_edit: {DirectPE: 1.2, GroundedPE: 1.25, VerifyPE: 1.4}

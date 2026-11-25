@@ -1,0 +1,21 @@
+root: ../edit_benchmarks/warm_up
+seed: 0
+objective: full
+methods: [direct, cold-frozen, llm-router, mlp-router, warm-frozen]
+mlp:
+  encoder_path: ../models/encoders/siglip2-base-patch16-224
+  encoder_device: cpu
+  cpu_threads: 2
+  use_signature: true
+  signature_source: current  # Re-analyze inputs only; history reuses saved signatures explicitly.
+  hidden_dims: [[100, 100], [128, 64]]
+  dropout: 0.1
+  learning_rate: 0.001
+  weight_decay: [0.0001, 0.01]
+  max_epochs: 200
+  patience: 20
+  batch_size: 32
+  validation_fraction: 0.2
+  training_device: cpu
+llm:
+  max_retries: 1

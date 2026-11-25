@@ -1,0 +1,27 @@
+benchmarks:
+- risebench
+- geditbench
+generators:
+- qwen_image_edit_local
+- flux2_klein_9b
+seed: 0
+service_groups: auto
+resume: true
+memory:
+  warmup_root: ../edit_benchmarks/warm_up
+  snapshots: {}
+router_checkpoints: {}
+category: ablation
+study: framework
+methods:
+- direct
+- warm-frozen
+- warm-online-full
+memory_variants:
+- empty
+- cases
+- principles
+- dual
+memory_ablation_scope: retrieval
+schema_version: 1
+output_root: outputs/ablations/memory

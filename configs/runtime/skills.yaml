@@ -1,0 +1,26 @@
+guidance_skills:
+  enabled: true
+  max_skills: 1
+  items:
+    state_evolution:
+      source_path: src/harnessedit/knowledge/skills/state_evolution.md
+    viewpoint_geometry:
+      source_path: src/harnessedit/knowledge/skills/viewpoint_geometry.md
+    component_assembly:
+      source_path: src/harnessedit/knowledge/skills/component_assembly.md
+    rule_solution:
+      source_path: src/harnessedit/knowledge/skills/rule_solution.md
+    identity_form_preservation:
+      source_path: src/harnessedit/knowledge/skills/identity_form_preservation.md
+    physical_effect_consistency:
+      source_path: src/harnessedit/knowledge/skills/physical_effect_consistency.md
+    attribute_binding:
+      source_path: src/harnessedit/knowledge/skills/attribute_binding.md
+    style_appearance_consistency:
+      source_path: src/harnessedit/knowledge/skills/style_appearance_consistency.md
+    text_rendering:
+      source_path: src/harnessedit/knowledge/skills/text_rendering.md
+    quantity_counting:
+      source_path: src/harnessedit/knowledge/skills/quantity_counting.md
+    spatial_layout:
+      source_path: src/harnessedit/knowledge/skills/spatial_layout.md
