@@ -6,6 +6,9 @@ paths:
 # default:
 #   mllm:
 #     base_url: http://127.0.0.1:8011/v1
+#   evaluator:
+#     base_url: http://127.0.0.1:8051/v1
+# Weight-directory overrides: QWEN3_VL_MODEL_PATH / QWEN3_JUDGE_MODEL_PATH.
 # generators:
 #   qwen_image2.1:
 #     model_path: /absolute/path/to/Qwen-Image-2.1

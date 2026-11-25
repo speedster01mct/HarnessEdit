@@ -1,5 +1,7 @@
 # 定性 Case：四卡服务、六例批量比较与单方法命令行方案
 
+> 部署更新（2026-11-25）：下文四卡 / 六 VLM 的分配与共用 Judge 描述为历史记录。当前统一使用 4×Qwen3.5-9B、2×Qwen3.8-27B Judge、2×Generator，见[当前 README](../../README.md#启动服务)；定性服务传入八个 GPU，见[更新后的定性指南](QUALITATIVE_CASES.md)。
+
 状态：两个入口与核心代码已编写，仅静态审阅，未运行脚本、测试或模型。本文保留设计背景；当前可用接口与准确输出见 [QUALITATIVE_CASES.md](QUALITATIVE_CASES.md)。Python 实现通过模块入口调用，无需额外的薄 Python 脚本。
 
 2026-11-23 更新：不带 case 参数执行 `bash scripts/run_qualitative.sh` 时，默认读取 `cases/README.txt`，运行六例 × 四方法，将 24 张最终图片汇总到 `data/qualitative/batches/<unique-batch>/images/`。使用 `--resume <batch目录>` 可补跑失败或未完成项。原有图片、prompt、method 的单方法接口保留。本文的单方法参数表只描述单例模式。

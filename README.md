@@ -29,7 +29,15 @@ cd /home1/mct/ThinkwIMG/harnessedit
 
 ## 启动服务
 
-普通运行默认一份控制 VLM 和一份编辑生成器，分别使用 GPU 0、1：
+所有运行统一采用 8 张 A800 的 4/2/2 布局。每张卡加载一份独立模型副本，以并发处理任务；四个任务入口共享两个生成器和两个 Judge。
+
+| GPU | 角色 | 模型 | 默认端口 |
+|---|---|---|---|
+| 0–3 | 框架 VLM，4 份 | Qwen3.5-9B | 8011、8021、8031、8041 |
+| 4–5 | Judge，2 份 | Qwen3.8-27B | 8051、8061 |
+| 6–7 | Generator，2 份 | Qwen-Image-2.1 或 FLUX.2-klein-9B | 8008、8018 |
+
+任务分析、LLM Router、PE、工作流内部 Verify 和 Principle 提炼使用 9B；warm-up 的评分规则编译、质量反馈、Dev 评分、四库最终评分及 case 的 `--evaluate` 使用独立的 27B Judge。评分不会借用 9B 服务。
 
 ```bash
 bash scripts/serve.sh
@@ -41,9 +49,23 @@ bash scripts/serve.sh --generator flux
 
 ```bash
 bash scripts/serve.sh --preset configs/serving/supplement.yaml
+
+# 仅检查八卡分配和本地路径，不加载模型
+bash scripts/serve.sh --visible-devices 0,1,2,3,4,5,6,7 --include-busy --dry-run
 ```
 
-服务不会自动下载权重。EvidencePE 需要配置 `SERPER_API_KEY`。
+`default`、`supplement`、`baselines`、`external` 预设的主服务布局一致。自动探测时要求八张可用卡，不会因卡忙而静默缩减模型副本。手动覆盖需同时指定 `--vlm-gpus`、`--judge-gpus`、`--generator-gpus`；三类主模型不可重叠。
+
+默认从 `../models/vlms/Qwen3.5-9B/` 与 `../models/vlms/Qwen3.8-27B/` 读取已下载权重，也接受 `../models/vlm/` 同名目录。目录不同可设置：
+
+```bash
+export QWEN3_VL_MODEL_PATH=/absolute/path/to/Qwen3.5-9B
+export QWEN3_JUDGE_MODEL_PATH=/absolute/path/to/Qwen3.8-27B
+```
+
+两类模型分别按本地 `config.json` 解析架构；Judge 保留配置中的 `Qwen3.8-27B` 身份。服务始终使用本地权重，不下载模型。Python 环境需要支持本地模型架构的 Transformers 与 Accelerate；Qwen3.5 的用法见[官方模型说明](https://huggingface.co/Qwen/Qwen3.5-9B)。旧环境的 Transformers 4.45.x 不支持 Qwen3.5。EvidencePE 需要配置 `SERPER_API_KEY`。
+
+框架模型从 27B 换为 9B 后，请使用新的 warm-up / benchmark 工作区，并重新采集时延、构建 M0、训练 MLP。旧结果与旧 checkpoint 的身份校验继续保留，不自动改名复用。MLP 编码器及训练默认在 CPU 上运行，不额外占用上述八张卡。
 
 ## 独立运行 case
 

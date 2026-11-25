@@ -31,24 +31,24 @@ class GroupJudgeTests(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
 
-    def test_four_workers_reuse_their_own_27b_vlm_for_judging(self):
+    def test_four_workers_share_two_dedicated_27b_judges(self):
         base = load_project_config(ROOT / "configs")
         for group in range(4):
             config = with_service_group(base, group)
             for section in ("signature_llm", "mllm", "structure"):
-                self.assertEqual(config.default[section]["model"], "Qwen3.8-27B")
+                self.assertEqual(config.default[section]["model"], "Qwen3.5-9B")
                 self.assertEqual(config.default[section]["base_url"], f"http://127.0.0.1:{8011 + 10 * group}/v1")
             evaluator = config.default["evaluator"]
             self.assertEqual(evaluator["model"], "Qwen3.8-27B")
             self.assertNotIn("base_urls", evaluator)
-            self.assertEqual(evaluator["base_url"], config.default["mllm"]["base_url"])
+            self.assertEqual(evaluator["base_url"], f"http://127.0.0.1:{8051 + 10 * (group % 2)}/v1")
             backend = judge_backend(base, group, {"model": evaluator["model"]})
             self.assertEqual(backend.spec.base_url, evaluator["base_url"])
             self.assertFalse(backend.spec.default_params["enable_thinking"])
-            self.assertEqual(build_mllm_backend(evaluator).spec.model, config.default["mllm"]["model"])
+            self.assertEqual(build_mllm_backend(evaluator).spec.model, "Qwen3.8-27B")
             generator = config.generators[config.default["generator"]["name"]]
             self.assertEqual(generator["model"], "Qwen-Image-2.1")
-            self.assertEqual(generator["base_url"], f"http://127.0.0.1:{8008 + 10 * group}/v1")
+            self.assertEqual(generator["base_url"], f"http://127.0.0.1:{8008 + 10 * (group % 2)}/v1")
             for benchmark in ("risebench", "krisbench"):
                 settings = load_mapping(ROOT / "configs" / "benchmarks" / f"{benchmark}.yaml")
                 values = judge_settings(settings, config, {"dataset_sha256": "fixture"})
@@ -58,7 +58,7 @@ class GroupJudgeTests(unittest.TestCase):
                 self.assertFalse(native_backend.spec.default_params["enable_thinking"])
         self.assertEqual(base.default["mllm"]["base_url"], "http://127.0.0.1:8011/v1")
 
-    def test_legacy_judge_settings_cannot_redirect_worker_scoring(self):
+    def test_explicit_scoring_identity_is_preserved_and_old_plural_endpoint_is_ignored(self):
         atomic_json(self.root / "pool.json", {"groups": [{"group_id": 0,
             "vlm_base_url": "http://127.0.0.1:8111/v1", "generator_base_url": "http://127.0.0.1:8108/v1"}],
             "judges": [{"base_url": "http://127.0.0.1:9111/v1"}]})
@@ -68,20 +68,20 @@ class GroupJudgeTests(unittest.TestCase):
             default["evaluator"].update(use_service_group=False, model="old-judge",
                                         base_urls=["http://127.0.0.1:9311/v1"])
             config = with_service_group(replace(base, default=default), 0)
-            self.assertEqual(config.default["evaluator"]["model"], config.default["mllm"]["model"])
+            self.assertEqual(config.default["evaluator"]["model"], "old-judge")
             self.assertNotIn("use_service_group", config.default["evaluator"])
             self.assertNotIn("base_urls", config.default["evaluator"])
             backend = judge_backend(config, 0, {"model": "old-judge"})
-            self.assertEqual(backend.spec.base_url, "http://127.0.0.1:8111/v1")
-            self.assertEqual(backend.spec.model, "Qwen3.8-27B")
+            self.assertEqual(backend.spec.base_url, "http://127.0.0.1:8051/v1")
+            self.assertEqual(backend.spec.model, "old-judge")
 
     def test_service_checks_probe_only_selected_worker_pairs(self):
         from harnessedit.experiments.engine.execution import check_services as check_trial_services
         base = load_project_config(ROOT / "configs")
         with patch("harnessedit.serving.health.check_model_services") as health:
             check_trial_services(base, [2, 3], judge_model="Qwen3.8-27B")
-            health.assert_called_once_with([2, 3], vlm_model="Qwen3.8-27B", generator_model="Qwen-Image-2.1", generator_id="qwen_image2.1")
-            with self.assertRaisesRegex(ValueError, "Judge must use the worker VLM"):
+            health.assert_called_once_with([2, 3], vlm_model="Qwen3.5-9B", judge_model="Qwen3.8-27B", judge_base_url="http://127.0.0.1:8051/v1", generator_model="Qwen-Image-2.1", generator_id="qwen_image2.1")
+            with self.assertRaisesRegex(ValueError, "Judge must use the configured evaluator"):
                 check_trial_services(base, [2], judge_model="old-judge")
 
     def test_judge_model_changes_cache_identity_but_endpoint_changes_do_not(self):
@@ -93,7 +93,7 @@ class GroupJudgeTests(unittest.TestCase):
         default["evaluator"]["model"] = "Qwen3-VL-8B-Instruct"
         self.assertNotEqual(method_configuration(base), method_configuration(relocated))
 
-    def test_four_groups_score_on_their_own_vlm_after_framework_calls(self):
+    def test_four_groups_score_on_two_judges_after_framework_calls(self):
         seen, lock, barrier = [], threading.Lock(), threading.Barrier(4)
         def transport(request, **kwargs):
             payload = json.loads(request.data)
@@ -116,10 +116,11 @@ class GroupJudgeTests(unittest.TestCase):
                 rows = list(executor.map(call, range(4)))
         for group, (answer, framework_url, judge_url) in enumerate(rows):
             expected = f"http://127.0.0.1:{8011 + 10 * group}/v1"
-            self.assertEqual((answer, framework_url, judge_url), ("Final Score: 4", expected, expected))
+            self.assertEqual((answer, framework_url, judge_url), ("Final Score: 4", expected, f"http://127.0.0.1:{8051 + 10 * (group % 2)}/v1"))
         self.assertEqual(Counter(url for url, _ in seen),
-                         Counter({f"http://127.0.0.1:{8011 + 10 * group}/v1": 2 for group in range(4)}))
-        self.assertEqual({model for _, model in seen}, {"Qwen3.8-27B"})
+                         Counter({**{f"http://127.0.0.1:{8011 + 10 * group}/v1": 1 for group in range(4)},
+                                  "http://127.0.0.1:8051/v1": 2, "http://127.0.0.1:8061/v1": 2}))
+        self.assertEqual({model for _, model in seen}, {"Qwen3.5-9B", "Qwen3.8-27B"})
 
     def test_health_check_catches_an_old_vlm_before_framework_or_scoring(self):
         class Response(io.BytesIO):

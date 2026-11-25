@@ -51,7 +51,7 @@ def pooled_vlm_requests(enabled=True):
 
 @contextmanager
 def model_lease(base_url: str, *, generator: str | None = None):
-    """Use the task's VLM or borrow an idle Generator/prompt enhancer.
+    """Use the task's VLM or borrow an idle Judge/Generator/prompt enhancer.
 
     Locks work across threads and processes, including MiniBench CLI children.
     Waiting happens before HTTP and is excluded from method execution budgets.
@@ -63,12 +63,13 @@ def model_lease(base_url: str, *, generator: str | None = None):
     if _POOLED_VLM_REQUESTS.get() and any(
             item["base_url"].rstrip("/") == base_url for item in pool.get("vlm", [])):
         candidates = [item["base_url"].rstrip("/") for item in pool["vlm"]]
-    for role in ("generator", "prompt_enhancer"):
+    for role in ("judge", "generator", "prompt_enhancer"):
         entries = pool.get(role, [])
         matching = next((item for item in entries if item["base_url"].rstrip("/") == base_url), None)
         if matching is not None:
             candidates = [item["base_url"].rstrip("/") for item in entries
                           if (role != "generator" or not generator or canonical_generator(item.get("generator_id", generator)) == canonical_generator(generator))
+                          and (role != "judge" or item.get("model") == matching.get("model"))
                           and (role != "prompt_enhancer" or (item["model"], item["method"]) == (matching["model"], matching["method"]))]
             if not candidates:
                 raise ValueError(f"service pool has no replicas for generator {generator}")
@@ -104,7 +105,7 @@ def model_lease(base_url: str, *, generator: str | None = None):
 
 def _model_resources(pool: dict) -> dict[str, str]:
     """Endpoints with overlapping GPU assignments must share a request lock."""
-    entries = [item for role in ("vlm", "generator", "prompt_enhancer") for item in pool.get(role, [])]
+    entries = [item for role in ("vlm", "judge", "generator", "prompt_enhancer") for item in pool.get(role, [])]
     if not entries:
         entries = [{"base_url": group[f"{role}_base_url"], "devices": group.get(f"{role}_devices", "")}
                    for group in pool.get("groups", []) for role in ("vlm", "generator")]
@@ -138,21 +139,27 @@ def load_pool() -> dict | None:
 
 
 def _pool_key():
-    return (pool_path().resolve(), *(os.environ.get(name) for name in _ENDPOINT_ENV))
+    return (pool_path().resolve(), *(os.environ.get(name) for name in
+            (*_ENDPOINT_ENV, "EDITROUTER_JUDGE_BASE_URL", "EDITROUTER_JUDGE_BASE_PORT")))
 
 
 def _probe_services(role: str, model: str | None = None):
     opener = build_opener(ProxyHandler({}))
 
     def probe(index):
-        url = service_group_urls(index)[0 if role == "vlm" else 1]
+        port_name, default_port = {"vlm": ("VLM", 8011), "judge": ("JUDGE", 8051),
+                                   "generator": ("GENERATOR", 8008)}[role]
+        port = int(os.environ.get(f"EDITROUTER_{port_name}_BASE_PORT", default_port))
+        stride = int(os.environ.get("EDITROUTER_SERVICE_PORT_STRIDE", "10"))
+        url = (_base_url(os.environ.get("EDITROUTER_SERVICE_HOST", "127.0.0.1"), port + index * stride)
+               if role != "judge" else judge_service_url(index))
         try:
             with opener.open(url.removesuffix("/v1") + "/health", timeout=1) as response:
                 health = json.loads(response.read())
                 actual = health.get("model") or health.get("model_path", "")
                 if response.status != 200 or not actual or (model and Path(actual).name != Path(model).name):
                     return None
-                entry = {"base_url": url, "devices": health.get("visible_devices") or ""}
+                entry = {"base_url": url, "devices": health.get("visible_devices") or "", "model": actual}
                 if role == "generator" and health.get("generator_id"):
                     entry["generator_id"] = health["generator_id"]
                 return index, entry
@@ -160,13 +167,20 @@ def _probe_services(role: str, model: str | None = None):
             return None
 
     with ThreadPoolExecutor(max_workers=8) as workers:
-        return [item for item in workers.map(probe, range(8)) if item is not None]
+        # Dedicated ports 8051/8061 must never be discovered as framework replicas.
+        count = {"vlm": 4, "judge": 2, "generator": 2}[role]
+        if role == "judge" and os.environ.get("EDITROUTER_JUDGE_BASE_URL"):
+            count = 1
+        return [item for item in workers.map(probe, range(count)) if item is not None]
 
 
 def _discover_pool():
     """Keep discovered replicas process-local; never overwrite the launcher's manifest."""
     global _DISCOVERED_POOL
     pool = {role: [entry for _, entry in _probe_services(role)] for role in ("vlm", "generator")}
+    judges = [entry for _, entry in _probe_services("judge")]
+    if judges:
+        pool["judge"] = judges
     for role in ("vlm", "generator"):
         if not pool[role]:
             raise RuntimeError(f"No {role} replicas found; check serve.sh or set EDITROUTER_SERVICE_MANIFEST "
@@ -180,7 +194,7 @@ def _discover_pool():
 def _validate_pool(pool: dict) -> None:
     if "vlm" in pool or "generator" in pool:
         urls = []
-        roles = ("vlm", "generator", "prompt_enhancer") if "prompt_enhancer" in pool else ("vlm", "generator")
+        roles = ("vlm", "generator", *(role for role in ("judge", "prompt_enhancer") if role in pool))
         for role in roles:
             entries = pool.get(role)
             if not isinstance(entries, list) or not entries:
@@ -290,7 +304,7 @@ def service_group_urls(group: int) -> tuple[str, str]:
     vlm = int(os.environ.get("EDITROUTER_VLM_BASE_PORT", "8011"))
     generator = int(os.environ.get("EDITROUTER_GENERATOR_BASE_PORT", "8008"))
     stride = int(os.environ.get("EDITROUTER_SERVICE_PORT_STRIDE", "10"))
-    ports = (vlm + group * stride, generator + group * stride)
+    ports = (vlm + group * stride, generator + (group % 2) * stride)
     if (
         not host
         or stride <= 0
@@ -301,7 +315,31 @@ def service_group_urls(group: int) -> tuple[str, str]:
     return tuple(_base_url(host, port) for port in ports)
 
 
-def check_services(groups: list[int], *, vlm_model: str | None = None,
+def judge_service_url(group: int, *, default_url: str = "http://127.0.0.1:8051/v1") -> str:
+    """Map task entrances to a separate scoring pool, never to a framework VLM."""
+    from urllib.parse import urlsplit, urlunsplit
+    if type(group) is not int or group < 0:
+        raise ValueError("service group must be a non-negative integer")
+    explicit = os.environ.get("EDITROUTER_JUDGE_BASE_URL", "").strip().rstrip("/")
+    pool = load_pool() or {}
+    if not explicit and not any(os.environ.get(name) for name in
+            ("EDITROUTER_JUDGE_BASE_PORT", "EDITROUTER_SERVICE_HOST", "EDITROUTER_SERVICE_PORT_STRIDE")) and pool.get("judge"):
+        entries = pool["judge"]
+        return entries[group % len(entries)]["base_url"]
+    if explicit:
+        return explicit
+    url = urlsplit(default_url)
+    host = os.environ.get("EDITROUTER_SERVICE_HOST", url.hostname or "127.0.0.1")
+    port = int(os.environ.get("EDITROUTER_JUDGE_BASE_PORT", url.port or 8051))
+    stride = int(os.environ.get("EDITROUTER_SERVICE_PORT_STRIDE", "10"))
+    port += (group % 2) * stride
+    if not host or stride <= 0 or not 1 <= port <= 65535:
+        raise ValueError("invalid Judge host, port or stride")
+    return urlunsplit((url.scheme or "http", f"{host}:{port}", url.path or "/v1", "", ""))
+
+
+def check_services(groups: list[int], *, vlm_model: str | None = None, judge_model: str | None = None,
+                   judge_base_url: str = "http://127.0.0.1:8051/v1",
                    generator_model: str | None = None, generator_id: str | None = None) -> None:
     """Only /health requests, never inference or public Internet access."""
     opener = build_opener(ProxyHandler({}))
@@ -313,12 +351,17 @@ def check_services(groups: list[int], *, vlm_model: str | None = None,
                 for index, item in enumerate(pool[role])] if "vlm" in pool else
                [(f"group {group} {role}", url) for group in groups
                 for role, url in zip(("VLM", "Generator"), service_group_urls(group))])
+    if judge_model:
+        targets += [(f"judge {index}", url) for index, url in enumerate(dict.fromkeys(
+            [item["base_url"] for item in pool["judge"]] if pool.get("judge") else
+            [judge_service_url(group, default_url=judge_base_url) for group in groups]))]
     for role, url in targets:
         try:
             with opener.open(url.removesuffix("/v1") + "/health", timeout=3) as response:
                 if response.status != 200:
                     raise ValueError(f"HTTP {response.status}")
-                expected = vlm_model if role.startswith("vlm ") or role.endswith(" VLM") else generator_model
+                expected = (judge_model if role.startswith("judge ") else
+                            vlm_model if role.startswith("vlm ") or role.endswith(" VLM") else generator_model)
                 if expected:
                     raw = response.read()
                     health = json.loads(raw) if raw else {}
@@ -433,6 +476,10 @@ def main() -> None:
     publish.add_argument("--generator-id", default="")
     publish.add_argument("--pair", action="append", default=[])
     publish.add_argument("--vlm-devices", action="append", default=[])
+    publish.add_argument("--judge-devices", action="append", default=[])
+    publish.add_argument("--vlm-model", default="")
+    publish.add_argument("--judge-model", default="")
+    publish.add_argument("--judge-base-port", type=int, default=8051)
     publish.add_argument("--generator-devices", action="append", default=[])
     publish.add_argument("--pe-devices", action="append", default=[])
     publish.add_argument("--pe-method", default="")
@@ -456,7 +503,7 @@ def main() -> None:
         if path.is_file() and load_pool().get("owner_pid") == args.owner_pid:
             path.unlink()
         return
-    if args.pair and (args.vlm_devices or args.generator_devices or args.pe_devices):
+    if args.pair and (args.vlm_devices or args.generator_devices or args.judge_devices or args.pe_devices):
         parser.error("paired and independent model pools cannot be combined")
     groups = []
     for index, pair in enumerate(args.pair):
@@ -481,6 +528,13 @@ def main() -> None:
                    for index, devices in enumerate(assignments)]
             for role, assignments, port in (("vlm", args.vlm_devices, args.vlm_base_port),
                                              ("generator", args.generator_devices, args.generator_base_port))}}
+    if args.judge_devices:
+        pool["judge"] = [{"devices": devices, "base_url": _base_url(args.host, args.judge_base_port + index * args.port_stride)}
+                         for index, devices in enumerate(args.judge_devices)]
+    for role, model in (("vlm", args.vlm_model), ("judge", args.judge_model)):
+        if model:
+            for item in pool.get(role, []):
+                item["model"] = model
     if args.generator_id:
         pool["generator_id"] = args.generator_id
         for item in pool.get("generator", []):

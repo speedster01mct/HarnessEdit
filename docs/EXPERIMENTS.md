@@ -22,7 +22,7 @@
 - `--generator` 默认 `qwen_image2.1`；支持 `flux` 和 `qwen_image2.1`，可同时传入。
 - `--workflow` 默认 `auto`，seed 默认 0。
 - `--services` 单生成器默认 existing；选择两种生成器时默认 auto，顺序加载和切换。
-- 普通服务预设为 `configs/serving/default.yaml`，一份控制 VLM 和一份生成器。
+- 普通服务预设为 `configs/serving/default.yaml`：GPU 0–3 四份 Qwen3.5-9B，GPU 4–5 两份 Qwen3.8-27B Judge，GPU 6–7 两份所选生成器。所有七种设置、固定 workflow 对照、消融和扩展使用同一主布局。
 
 ```bash
 # Qwen × 四库 × 七设置，共 28 组
@@ -48,6 +48,8 @@ bash scripts/run_benchmarks.sh --benchmark risebench --mode direct --services au
 ```
 
 单生成器 existing 模式先执行 `bash scripts/serve.sh --generator ...` 并保持服务终端运行。修改 GPU 布局可编辑默认预设，或通过 `--service-preset` 选择其他预设。脚本会核对服务实际模型，避免把 Flux 请求交给 Qwen。
+
+框架分析、LLM Router、PE、内部 Verify 与在线 Principle 提炼由 9B 处理；最终评分、在线质量反馈由 27B 处理。四个入口在每次评分时借用空闲 Judge，不把整次编辑绑定到某一评分卡。服务检查分别核对三类模型身份；不会将 9B 评分当作 27B 评分。
 
 切换到 auto 管理服务前，先停止手工启动且占用相同 GPU 的服务。
 
@@ -89,6 +91,8 @@ bash scripts/run_benchmarks.sh \
 ## 训练 MLP
 
 先完成相应生成器的 warm-up，得到带有效评分的 Train 观测。训练不重新生成编辑结果，也不重新做 Judge。
+
+更换框架 VLM 后，应先在新工作区使用 9B 重新构建 warm-up，再执行本节的 MLP 训练。默认 SigLIP 编码与 MLP 训练使用 CPU；`signature_source: current` 提取新签名时仍调用四份 9B 服务。旧 27B 框架产生的签名、M0、MLP 和时延不能直接视为这次配置的结果，协议校验不会跳过。
 
 ```bash
 # 默认 train，默认 Qwen；使用已发布 M0 对应的 warm-up workspace

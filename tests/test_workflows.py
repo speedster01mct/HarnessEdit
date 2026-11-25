@@ -94,7 +94,7 @@ class WorkflowArtifactTests(unittest.TestCase):
         self.assertFalse(config.default["structure"]["enable_thinking"])
 
 
-    def test_service_endpoint_environment_keeps_judge_on_the_worker_vlm(self) -> None:
+    def test_service_endpoint_environment_keeps_dedicated_judge(self) -> None:
         root = Path(__file__).resolve().parents[1]
         with patch.dict(
             "os.environ",
@@ -111,7 +111,7 @@ class WorkflowArtifactTests(unittest.TestCase):
                 "http://127.0.0.1:8031/v1",
             )
         self.assertNotIn("base_urls", config.default["evaluator"])
-        self.assertEqual(config.default["evaluator"]["base_url"], "http://127.0.0.1:8031/v1")
+        self.assertEqual(config.default["evaluator"]["base_url"], "http://127.0.0.1:8051/v1")
         self.assertEqual(config.default["evaluator"]["model"], "Qwen3.8-27B")
         self.assertEqual(
             config.generators["qwen_image2.1"]["base_url"],
@@ -137,7 +137,7 @@ class WorkflowArtifactTests(unittest.TestCase):
         self.assertEqual(config.default["signature_llm"]["base_url"], "http://127.0.0.1:8041/v1")
         self.assertEqual(
             config.generators["qwen_image2.1"]["base_url"],
-            "http://127.0.0.1:8038/v1",
+            "http://127.0.0.1:8018/v1",
         )
 
 

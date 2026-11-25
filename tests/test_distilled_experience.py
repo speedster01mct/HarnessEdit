@@ -561,7 +561,7 @@ class DistilledExperienceTests(unittest.TestCase):
         self.assertEqual(reused["status"], "reused")
         self.assertEqual(result["generator_calls"], 0)
 
-    def test_prepare_discovers_six_vlms_and_dispatches_independent_http_clients(self):
+    def test_prepare_discovers_four_vlms_and_dispatches_independent_http_clients(self):
         records = self._distillation_records()
         _, audit = import_history(self.root, self.history)
         settings = read_json(self.settings)
@@ -569,8 +569,8 @@ class DistilledExperienceTests(unittest.TestCase):
         atomic_json(self.settings, settings)
         from harnessedit.config import load_project_config
         model = load_project_config(ROOT / "configs").default["signature_llm"]["model"]
-        urls = [f"http://127.0.0.1:{8011 + group * 10}/v1" for group in range(6)]
-        barrier, lock = threading.Barrier(6, timeout=5), threading.Lock()
+        urls = [f"http://127.0.0.1:{8011 + group * 10}/v1" for group in range(4)]
+        barrier, lock = threading.Barrier(4, timeout=5), threading.Lock()
         active, visited = set(), set()
         peak = 0
         class Health:
@@ -607,10 +607,10 @@ class DistilledExperienceTests(unittest.TestCase):
              patch("harnessedit.backends.chat.urlopen_with_retry", side_effect=transport) as http:
             result = prepare(settings_path=str(self.settings), source_history=str(self.history))
             calls = http.call_count
-            reused = prepare(settings_path=str(self.settings), service_groups="0,2,5")
+            reused = prepare(settings_path=str(self.settings), service_groups="0,2,3")
             self.assertEqual(http.call_count, calls)
         self.assertEqual(visited, set(urls))
-        self.assertEqual(peak, 6)
+        self.assertEqual(peak, 4)
         self.assertEqual(result["snapshot"], reused["snapshot"])
         self.assertEqual(reused["status"], "reused")
 

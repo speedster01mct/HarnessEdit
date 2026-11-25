@@ -165,17 +165,18 @@ class SuiteTests(unittest.TestCase):
 
 
 class NativeLifecycleTests(unittest.TestCase):
-    def test_transfer_warm_frozen_uses_all_six_vlm_workers(self):
+    def test_transfer_warm_frozen_uses_all_four_vlm_workers(self):
         from harnessedit.experiments.engine.runner import run_experiment
         from tests.test_model_pools import pool
         import os
 
         with tempfile.TemporaryDirectory(dir=ROOT / "data") as temp, ExitStack() as stack:
             folder = Path(temp)
-            services = pool()
+            services = pool(4, 2)
+            services['judge'] = [{'devices': str(i + 4), 'base_url': f'http://127.0.0.1:{8051 + 10*i}/v1'} for i in range(2)]
             stack.enter_context(patch.dict(os.environ, {"EDITROUTER_SERVICE_MANIFEST": str(folder / "pool.json")}, clear=True))
             stack.enter_context(patch("harnessedit.serving.pool._probe_services", side_effect=lambda role: list(enumerate(services[role]))))
-            samples = [SimpleNamespace(sample_id=f"sample-{i}", evaluation_context={"category": "fixture", "subtask": "fixture"}) for i in range(6)]
+            samples = [SimpleNamespace(sample_id=f"sample-{i}", evaluation_context={"category": "fixture", "subtask": "fixture"}) for i in range(4)]
             dataset = SimpleNamespace(load_dataset=lambda *_: (samples, {"dataset_sha256": "data"}, folder),
                 split_dataset=lambda values, *_: ([], values, {"protocol": "full_test"}),
                 select_test_subset=lambda values, _: (values, None), order_samples=lambda values, *_: values)
@@ -189,12 +190,12 @@ class NativeLifecycleTests(unittest.TestCase):
                 {"source_generator": {"id": GENERATORS[0], "model": "Qwen-Image-2.1"}, "snapshot_sha256": "source"})))
             stack.enter_context(patch("harnessedit.experiments.engine.execution.check_services"))
             stack.enter_context(patch("harnessedit.experiments.engine.execution.judge_backend", side_effect=lambda base, worker, _: worker))
-            barrier = threading.Barrier(6, timeout=5)
+            barrier = threading.Barrier(4, timeout=5)
 
             def evaluate(sample, *, config, judge, **kwargs):
                 barrier.wait()
                 self.assertEqual(config.default["mllm"]["base_url"], services["vlm"][judge.backend]["base_url"])
-                self.assertEqual(config.default["evaluator"]["base_url"], config.default["mllm"]["base_url"])
+                self.assertEqual(config.default["evaluator"]["base_url"], services["judge"][judge.backend % 2]["base_url"])
                 self.assertEqual(config.default["routing"]["experience"]["snapshot"], str(snapshot))
                 return {"seed": kwargs["seed"], "order_index": kwargs["order"], "sample_id": sample.sample_id,
                         "status": "completed", "judge_valid": True, "selected_workflow": "GroundedPE",
@@ -208,8 +209,8 @@ class NativeLifecycleTests(unittest.TestCase):
                         memory_source_generator=GENERATORS[0], experiment_root=experiment,
                         settings_override={"benchmark": {}, "judge": {}, "experiment": {"resume": True, "service_groups": "auto"}})
                     rows = [json.loads(line) for line in (experiment / "sample_results.jsonl").read_text().splitlines()]
-                    self.assertEqual(result["valid_samples"], 6)
-                    self.assertEqual({row["service_group"] for row in rows}, set(range(6)))
+                    self.assertEqual(result["valid_samples"], 4)
+                    self.assertEqual({row["service_group"] for row in rows}, set(range(4)))
                     self.assertEqual(read_json(experiment / "manifest.json")["memory_origin"], "transfer")
 
     def test_cold_uses_no_memory_and_resumes_without_regeneration(self):

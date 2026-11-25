@@ -8,7 +8,7 @@ test_subset:
   fraction: 0.03  # Of the full native test pool; 1.0 uses all samples.
   seed: 0
 judge:
-  # Model and endpoint inherit from the worker VLM in default.yaml > mllm.
+  # Model and endpoint come from the dedicated evaluator pool in runtime/default.yaml.
   enable_thinking: false
   temperature: 0
   max_tokens: 4096

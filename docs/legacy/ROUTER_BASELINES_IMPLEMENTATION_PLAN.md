@@ -1,5 +1,7 @@
 # 普通 LLM Router 与 Signature 辅助 MLP Router 构建方案
 
+> 部署更新（2026-11-25）：下文四卡 / 六 VLM 的分配与共用 Judge 描述为历史记录。当前统一使用 4×Qwen3.5-9B、2×Qwen3.8-27B Judge、2×Generator，见[当前 README](../../README.md#启动服务)；定性服务传入八个 GPU，见[更新后的定性指南](QUALITATIVE_CASES.md)。
+
 更新：2026-11-12。核心实现已落地，包括直接 LLM 选路、九输出 MLP、轨迹导出/训练、Dev 和四 Benchmark 的 router Study。操作见 [EVALUATION.md](EVALUATION.md#9-router-基线训练与评测)。真实训练和 Benchmark 须由用户在模型服务就绪后执行。
 
 ## 1. 定义与客观判断

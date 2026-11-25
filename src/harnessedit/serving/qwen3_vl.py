@@ -17,7 +17,8 @@ DEFAULT_PORT = 8011
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Serve Qwen vision-language models through an OpenAI-compatible API")
-    parser.add_argument("--model-path", default="../models/vlms/Qwen3.8-27B")
+    from harnessedit.serving.models import model_path
+    parser.add_argument("--model-path", default=str(model_path("Qwen3.5-9B")))
     parser.add_argument("--model-name", default="", help="Served identity; defaults to the model directory name")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -38,7 +39,15 @@ def _parser() -> argparse.ArgumentParser:
 def _load_model(args: argparse.Namespace):
     # CUDA_VISIBLE_DEVICES is set in main() before this function imports torch.
     import torch
-    from transformers import AutoModelForImageTextToText, AutoProcessor
+    import transformers
+
+    # New Transformers versions expose the multimodal Auto class; older supported
+    # deployments use ImageTextToText. Neither path enables remote code/downloads.
+    auto_model = getattr(transformers, "AutoModelForMultimodalLM", None)
+    if auto_model is None:
+        auto_model = getattr(transformers, "AutoModelForImageTextToText", None)
+    if auto_model is None:
+        raise RuntimeError("Installed Transformers lacks a multimodal Auto model loader; use a Qwen3.5-compatible serving environment")
 
     dtype: Any = "auto" if args.dtype == "auto" else getattr(torch, args.dtype)
     load_kwargs: dict[str, Any] = {
@@ -50,9 +59,9 @@ def _load_model(args: argparse.Namespace):
     max_memory = _parse_max_memory(args.max_memory)
     if max_memory:
         load_kwargs["max_memory"] = max_memory
-    # Auto classes resolve Qwen3-VL and Qwen3.8's qwen3_5 architecture from config.json.
-    processor = AutoProcessor.from_pretrained(args.model_path, local_files_only=True)
-    model = AutoModelForImageTextToText.from_pretrained(args.model_path, **load_kwargs)
+    # Resolve the architecture from each checkpoint's local config.json.
+    processor = transformers.AutoProcessor.from_pretrained(args.model_path, local_files_only=True)
+    model = auto_model.from_pretrained(args.model_path, **load_kwargs)
     model.eval()
     return processor, model, torch
 

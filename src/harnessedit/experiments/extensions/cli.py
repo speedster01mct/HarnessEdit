@@ -40,11 +40,12 @@ def preflight(config, pools, saved_bindings=None):
         except (ValueError, OSError) as exc:
             errors.append(f'Memory {generator}: {exc}')
     if config['services']['mode'] == 'auto':
-        import os
-        from harnessedit.common.paths import models_root
-        vlm = project_path(os.environ.get('QWEN3_VL_MODEL_PATH') or models_root() / 'vlms/Qwen3.8-27B')
-        if not vlm.is_dir():
-            errors.append(f'missing local VLM weights: {vlm}')
+        from harnessedit.serving.models import model_path
+        base = load_project_config(project_root() / 'configs')
+        for role, section in (('vlm', 'mllm'), ('judge', 'evaluator')):
+            path = model_path(base.default[section]['model'], role)
+            if not path.is_dir():
+                errors.append(f'missing local {role} weights: {path}')
         for generator in config['generators']:
             base = load_project_config(project_root() / 'configs', generator=generator)
             path = base.generators[generator].get('model_path')

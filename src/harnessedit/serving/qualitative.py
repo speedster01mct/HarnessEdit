@@ -1,4 +1,4 @@
-"""Four persistent single-GPU services for user-supplied qualitative cases."""
+"""Persistent 4/2/2 pools plus two co-resident specialists for qualitative cases."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import argparse
@@ -23,7 +23,7 @@ GENERATOR = 'qwen_image2.1'
 SERVICE_ROOT = project_root() / 'outputs/services/qualitative'
 ENDPOINT_ENV = ('EDITROUTER_SERVICE_GROUP', 'EDITROUTER_VLM_BASE_URL', 'EDITROUTER_GENERATOR_BASE_URL',
                 'EDITROUTER_SERVICE_HOST', 'EDITROUTER_VLM_BASE_PORT', 'EDITROUTER_GENERATOR_BASE_PORT',
-                'EDITROUTER_SERVICE_PORT_STRIDE')
+                'EDITROUTER_SERVICE_PORT_STRIDE', 'EDITROUTER_JUDGE_BASE_URL', 'EDITROUTER_JUDGE_BASE_PORT')
 
 
 def active_path():
@@ -90,47 +90,51 @@ def check_entry(entry, *, timeout=3):
 
 def parse_gpus(value):
     values = [part.strip() for part in value.split(',')]
-    if len(values) != 4 or any(not v.isdigit() for v in values) or len({int(v) for v in values}) != 4:
-        raise argparse.ArgumentTypeError('--gpus requires four distinct GPU indices: Generator, PE-I2I, EditThinker, VLM')
+    if len(values) != 8 or any(not v.isdigit() for v in values) or len({int(v) for v in values}) != 8:
+        raise argparse.ArgumentTypeError('--gpus requires eight distinct GPU indices: four VLMs, two Judges, two Generators')
     return [str(int(v)) for v in values]
 
 
 def service_plan(args):
     """Build commands using local configuration only; no model imports or inference."""
     from harnessedit.baselines import configure
-    from harnessedit.common.paths import models_root
+    from harnessedit.serving.models import model_path
     base = load_project_config(args.config_dir, generator=GENERATOR)
-    # Check the pinned native prompt assets before spending time loading any weights.
     external = {method: configure(base, method, args.external_settings).default['external_baseline']
                 for method in ('qwen-edit-pe', 'editthinker')}
     generator = base.generators[GENERATOR]
-    vlm_model = base.default['mllm']['model']
-    paths = [os.environ.get('QWEN_IMAGE_EDIT_MODEL_PATH') or generator['model_path'],
-             os.environ.get('QWEN_EDIT_PE_MODEL_PATH') or external['qwen-edit-pe']['model_path'],
-             os.environ.get('EDITTHINKER_MODEL_PATH') or external['editthinker']['model_path'],
-             os.environ.get('QWEN3_VL_MODEL_PATH') or str(models_root() / 'vlms' / vlm_model)]
-    models = [generator['model'], external['qwen-edit-pe']['model'], external['editthinker']['model'], vlm_model]
-    ports = [args.generator_port, args.qwenpe_port, args.editthinker_port, args.vlm_port]
-    if len(set(ports)) != 4 or any(not 1 <= p <= 65535 for p in ports):
-        raise ValueError('The four service ports must be distinct integers in [1,65535]')
-    roles = ['generator', 'qwenpei2i', 'editthinker', 'vlm']
+    descriptors = []
+    for role, indices, port, name, path in (
+        ('vlm', range(4), args.vlm_port, base.default['mllm']['model'], model_path(base.default['mllm']['model'])),
+        ('judge', range(4, 6), args.judge_port, base.default['evaluator']['model'], model_path(base.default['evaluator']['model'], 'judge')),
+        ('generator', range(6, 8), args.generator_port, generator['model'], os.environ.get('QWEN_IMAGE_EDIT_MODEL_PATH') or generator['model_path'])):
+        for replica, index in enumerate(indices):
+            descriptors.append((role, args.gpus[index], port + replica * 10, name, path, None))
+    for index, method, port, variable in ((0, 'qwen-edit-pe', args.qwenpe_port, 'QWEN_EDIT_PE_MODEL_PATH'),
+                                         (1, 'editthinker', args.editthinker_port, 'EDITTHINKER_MODEL_PATH')):
+        values = external[method]
+        descriptors.append(('prompt_enhancer', args.gpus[index], port, values['model'],
+                            os.environ.get(variable) or values['model_path'], method))
+    ports = [item[2] for item in descriptors]
+    if len(set(ports)) != len(ports) or any(not 1 <= p <= 65535 for p in ports):
+        raise ValueError('All service ports must be distinct integers in [1,65535]')
     plans = []
-    for index, role in enumerate(roles):
-        entry = {'base_url': f'http://{args.host}:{ports[index]}/v1', 'devices': args.gpus[index],
-                 'model': models[index], 'model_path': str(project_path(paths[index]))}
+    for index, (role, gpu, port, model, path, method) in enumerate(descriptors):
+        entry = {'base_url': f'http://{args.host}:{port}/v1', 'devices': gpu,
+                 'model': model, 'model_path': str(project_path(path))}
         if role == 'generator':
             entry['generator_id'] = GENERATOR
             command = [sys.executable, '-m', 'harnessedit.serving.image_edit', '--generator', GENERATOR,
                        '--config-dir', str(args.config_dir), '--load-mode', 'single']
-        elif role == 'vlm':
+        elif role in ('vlm', 'judge'):
             command = [sys.executable, '-m', 'harnessedit.serving.qwen3_vl', '--device-map', 'auto']
         else:
-            entry['method'] = 'qwen-edit-pe' if role == 'qwenpei2i' else 'editthinker'
-            command = [sys.executable, '-m', 'harnessedit.serving.prompt_enhancer', '--method', entry['method'],
+            entry['method'] = method
+            command = [sys.executable, '-m', 'harnessedit.serving.prompt_enhancer', '--method', method,
                        '--settings', str(args.external_settings)]
         command += ['--model-path', entry['model_path'], '--model-name', entry['model'],
-                    '--visible-devices', entry['devices'], '--host', args.host, '--port', str(ports[index])]
-        plans.append({'role': role, 'entry': entry, 'command': command, 'port': ports[index]})
+                    '--visible-devices', gpu, '--host', args.host, '--port', str(port)]
+        plans.append({'role': role, 'label': f'{role}_{index}', 'entry': entry, 'command': command, 'port': port})
     return plans
 
 
@@ -146,7 +150,7 @@ def check_free_gpus(gpus, max_used):
         if gpu not in used:
             raise ValueError(f'GPU {gpu} is not visible to nvidia-smi')
         if used[gpu] > max_used:
-            raise RuntimeError(f'GPU {gpu} is busy ({used[gpu]} MiB); choose four available GPUs')
+            raise RuntimeError(f'GPU {gpu} is busy ({used[gpu]} MiB); choose eight available GPUs')
 
 
 def launch(args):
@@ -170,8 +174,8 @@ def launch(args):
         pool = {'schema_version': 1, 'kind': 'qualitative', 'status': 'starting', 'owner_pid': os.getpid(),
                 'machine': machine_key(), 'generator_id': GENERATOR,
                 'config_dir': str(args.config_dir), 'external_settings': str(args.external_settings),
-                'vlm': [plans[3]['entry']], 'generator': [plans[0]['entry']],
-                'prompt_enhancer': [plans[1]['entry'], plans[2]['entry']]}
+                **{role: [p['entry'] for p in plans if p['role'] == role]
+                   for role in ('vlm', 'judge', 'generator', 'prompt_enhancer')}}
         atomic_json(manifest, pool)
         children, logs = [], []
         old_handlers = {}
@@ -182,14 +186,14 @@ def launch(args):
         try:
             print(f'[Services] Logs: {folder}', flush=True)
             for plan in plans:
-                log = (folder / f'{plan["role"]}.log').open('x', encoding='utf-8')
+                log = (folder / f'{plan["label"]}.log').open('x', encoding='utf-8')
                 logs.append(log)
                 child = subprocess.Popen(plan['command'], cwd=project_root(), stdin=subprocess.DEVNULL,
                     stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
                 children.append(child)
                 print(f'[Load] {plan["entry"]["model"]} | GPU {plan["entry"]["devices"]} | {plan["entry"]["base_url"]}', flush=True)
             pool['processes'] = [{'role': plan['role'], 'pid': child.pid,
-                                   'log': str(folder / f'{plan["role"]}.log')}
+                                   'log': str(folder / f'{plan["label"]}.log')}
                                   for plan, child in zip(plans, children)]
             atomic_json(manifest, pool)
             deadline, last_notice, pending = time.monotonic() + args.startup_timeout, 0., list(plans)
@@ -220,7 +224,7 @@ def launch(args):
             pool['status'] = 'ready'
             atomic_json(manifest, pool)
             atomic_json(pointer, {'manifest': str(manifest), 'owner_pid': os.getpid()})
-            print(f'[Services] All four models are ready. Manifest: {manifest}', flush=True)
+            print(f'[Services] All framework, Judge, Generator and specialist replicas are ready. Manifest: {manifest}', flush=True)
             print('[Services] Keep this terminal open. Run cases in another terminal; Ctrl+C stops these services.', flush=True)
             while all(child.poll() is None for child in children):
                 time.sleep(1)
@@ -251,13 +255,14 @@ def launch(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--gpus', type=parse_gpus, default=parse_gpus('0,1,2,3'),
-                        help='Four indices, in order: Qwen Image, PE-I2I, EditThinker, Qwen3.8')
+    parser.add_argument('--gpus', type=parse_gpus, default=parse_gpus('0,1,2,3,4,5,6,7'),
+                        help='Eight indices: four framework VLMs, two Judges, two Generators; specialists share the first two VLM cards')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--generator-port', type=int, default=8008)
     parser.add_argument('--qwenpe-port', type=int, default=8079)
     parser.add_argument('--editthinker-port', type=int, default=8099)
     parser.add_argument('--vlm-port', type=int, default=8011)
+    parser.add_argument('--judge-port', type=int, default=8051)
     parser.add_argument('--config-dir', type=Path, default=project_root() / 'configs')
     parser.add_argument('--external-settings', type=Path, default=project_root() / 'configs/runtime/external_baselines.yaml')
     parser.add_argument('--log-root', type=Path, default=SERVICE_ROOT)

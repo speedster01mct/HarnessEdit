@@ -85,7 +85,7 @@ class VLMServingTests(unittest.TestCase):
         self.assertIn("</think>", content)
         self.assertEqual(finish, "stop")
 
-    def test_qwen38_uses_non_thinking_template_and_separates_prompt_tokens(self):
+    def test_qwen35_uses_non_thinking_template_and_separates_prompt_tokens(self):
         import numpy as np
         from harnessedit.serving.qwen3_vl import _generate, _parser
 
@@ -102,7 +102,7 @@ class VLMServingTests(unittest.TestCase):
         processor = Processor()
         model = SimpleNamespace(device="cpu", generation_config=SimpleNamespace(eos_token_id=4), generate=lambda **kwargs: np.array([[1, 2, 3, 4]]))
         defaults = _parser().parse_args([])
-        self.assertIn("Qwen3.8-27B", defaults.model_path)
+        self.assertIn("Qwen3.5-9B", defaults.model_path)
         payload = {"messages": [{"role": "user", "content": "Return JSON"}]}
         result, usage, finish = _generate(processor, model, SimpleNamespace(inference_mode=nullcontext), payload, defaults)
         self.assertEqual(result, '{"ok": true}')
@@ -123,7 +123,7 @@ class VLMServingTests(unittest.TestCase):
 
     def test_vlm_rejects_a_different_model_before_processing_inputs(self):
         from harnessedit.serving.qwen3_vl import _generate, _parser
-        with self.assertRaisesRegex(ValueError, "loaded service serves 'Qwen3.8-27B'"):
+        with self.assertRaisesRegex(ValueError, "loaded service serves 'Qwen3.5-9B'"):
             _generate(None, None, None, {"model": "Qwen3-VL-8B-Instruct"}, _parser().parse_args([]))
 
     def test_service_responses_report_served_identity_and_generator_rejects_mismatches(self):
@@ -148,7 +148,7 @@ class VLMServingTests(unittest.TestCase):
             app = qwen3_vl._create_app(None, None, None, args)
             with patch.object(qwen3_vl, "_generate", return_value=("ok", {}, "stop")):
                 result = app.routes["/v1/chat/completions"]({"model": "Qwen/Qwen3.8-27B"})
-                self.assertEqual(result["model"], "Qwen3.8-27B")
+                self.assertEqual(result["model"], "Qwen3.5-9B")
             from PIL import Image
             args = image_edit._parser().parse_args([])
             spec = image_edit.resolve(args)
@@ -241,7 +241,7 @@ class ServicePoolTests(unittest.TestCase):
                     resolve_groups("auto")
                 self.assertEqual(
                     service_group_urls(3),
-                    ("http://127.0.0.1:8041/v1", "http://127.0.0.1:8038/v1"),
+                    ("http://127.0.0.1:8041/v1", "http://127.0.0.1:8018/v1"),
                 )
 
     def test_group_validation_rejects_duplicates_and_empty_tokens(self) -> None:
@@ -269,8 +269,8 @@ class ServicePoolTests(unittest.TestCase):
                 "EDITROUTER_SERVICE_MANIFEST": str(Path(temp) / "missing.json"),
                 "EDITROUTER_VLM_BASE_PORT": "9011"}, clear=True), \
                 patch("harnessedit.serving.pool.build_opener", return_value=Opener()):
-            self.assertEqual(resolve_vlm_groups("auto", model="vlm-model"), list(range(6)))
-            self.assertEqual(len(calls), 8)
+            self.assertEqual(resolve_vlm_groups("auto", model="vlm-model"), list(range(4)))
+            self.assertEqual(len(calls), 4)
             self.assertTrue(all(url.endswith("/health") for url in calls))
             calls.clear()
             self.assertEqual(resolve_vlm_groups("0,2,5", model="vlm-model"), [0, 2, 5])

@@ -64,7 +64,7 @@ class ProtocolTests(unittest.TestCase):
                 thinker = prompt_edit.backend(config, worker)
                 self.assertEqual(thinker.spec.model, "EditThinker-8B")
                 self.assertIn(thinker.spec.base_url, config.default["external_baseline"]["base_urls"])
-            self.assertEqual(config.default["mllm"]["model"], "Qwen3.8-27B")
+            self.assertEqual(config.default["mllm"]["model"], "Qwen3.5-9B")
             self.assertTrue(thinker.spec.default_params["enable_thinking"])
             self.assertEqual(thinker.spec.default_params["top_p"], .8)
             self.assertEqual(config.default["external_baseline"]["max_edit_turns"], 5)

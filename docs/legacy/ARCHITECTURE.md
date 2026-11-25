@@ -1,5 +1,7 @@
 # EditRouter architecture
 
+> 部署更新（2026-11-25）：下文四卡 / 六 VLM 的分配与共用 Judge 描述为历史记录。当前统一使用 4×Qwen3.5-9B、2×Qwen3.8-27B Judge、2×Generator，见[当前 README](../../README.md#启动服务)；定性服务传入八个 GPU，见[更新后的定性指南](QUALITATIVE_CASES.md)。
+
 The framework has three lifecycles sharing the same editor runtime: single-request editing, independent practice collection, and benchmark evaluation. Supplementary studies orchestrate these lifecycles rather than implementing another editor.
 
 ## Request execution

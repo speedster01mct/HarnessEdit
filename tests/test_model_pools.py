@@ -61,7 +61,7 @@ class ModelPoolTests(unittest.TestCase):
                                                self.manifest["generator"][1]["base_url"]))
         config = load_project_config(ROOT / "configs")
         self.assertEqual(config.default["mllm"]["base_url"], self.manifest["vlm"][0]["base_url"])
-        self.assertEqual(config.default["evaluator"]["base_url"], config.default["mllm"]["base_url"])
+        self.assertEqual(config.default["evaluator"]["base_url"], "http://127.0.0.1:8051/v1")
         with self.assertRaises(ValueError):
             service_group_urls(6)
 
@@ -81,13 +81,16 @@ class ModelPoolTests(unittest.TestCase):
                     with model_lease(self.manifest["vlm"][0]["base_url"]) as judge:
                         self.assertEqual(judge, self.manifest["vlm"][0]["base_url"])
 
-    def test_missing_manifest_discovers_six_vlms_and_shares_two_generators(self):
+    def test_missing_manifest_discovers_four_vlms_and_two_judges_and_generators(self):
+        self.manifest = pool(4, 2)
+        self.manifest['judge'] = [{'devices': str(i + 4), 'model': 'Qwen3.8-27B',
+                                  'base_url': f'http://127.0.0.1:{8051 + i * 10}/v1'} for i in range(2)]
         self.path.unlink()
         health = {}
         for role, entries in self.manifest.items():
             for entry in entries:
                 health[entry["base_url"].removesuffix("/v1") + "/health"] = {
-                    "model": "Qwen3.8-27B" if role == "vlm" else "BAGEL-7B-MoT",
+                    "model": {"vlm": "Qwen3.5-9B", "judge": "Qwen3.8-27B", "generator": "BAGEL-7B-MoT"}[role],
                     "visible_devices": entry["devices"],
                     **({"generator_id": "bagel_7b_mot"} if role == "generator" else {})}
         def open_health(url, **kwargs):
@@ -98,16 +101,16 @@ class ModelPoolTests(unittest.TestCase):
             return response
         with patch("harnessedit.serving.pool.build_opener") as opener:
             opener.return_value.open.side_effect = open_health
-            self.assertEqual(resolve_groups("auto"), list(range(6)))
-            self.assertEqual(opener.return_value.open.call_count, 16)
+            self.assertEqual(resolve_groups("auto"), list(range(4)))
+            self.assertEqual(opener.return_value.open.call_count, 8)
             config = load_project_config(ROOT / "configs", generator="bagel_7b_mot")
-            for worker in range(6):
+            for worker in range(4):
                 assigned = with_service_group(config, worker)
                 self.assertEqual(assigned.default["mllm"]["base_url"], self.manifest["vlm"][worker]["base_url"])
-                self.assertEqual(assigned.default["evaluator"]["base_url"], assigned.default["mllm"]["base_url"])
+                self.assertEqual(assigned.default["evaluator"]["base_url"], self.manifest["judge"][worker % 2]["base_url"])
                 self.assertEqual(assigned.generators["bagel_7b_mot"]["base_url"],
                                  self.manifest["generator"][worker % 2]["base_url"])
-            self.assertEqual(opener.return_value.open.call_count, 16)
+            self.assertEqual(opener.return_value.open.call_count, 8)
         self.assertFalse(self.path.exists())
         self.assertEqual(len(load_pool()["generator"]), 2)
 
@@ -115,7 +118,7 @@ class ModelPoolTests(unittest.TestCase):
         self.path.unlink()
         def open_health(url, **kwargs):
             port = int(url.split(":")[2].split("/")[0])
-            if port in {9011, 9031, 9061}:
+            if port in {9011, 9031, 9041}:
                 model, device = "vlm", str((port - 9011) // 10)
             elif port == 9008:
                 model, device = "generator", "7"
@@ -128,7 +131,7 @@ class ModelPoolTests(unittest.TestCase):
                 patch("harnessedit.serving.pool.build_opener") as opener:
             opener.return_value.open.side_effect = open_health
             self.assertEqual(resolve_groups("auto"), [0, 1, 2])
-            self.assertEqual(service_group_urls(2), ("http://127.0.0.1:9061/v1", "http://127.0.0.1:9008/v1"))
+            self.assertEqual(service_group_urls(2), ("http://127.0.0.1:9041/v1", "http://127.0.0.1:9008/v1"))
         self.assertIsNone(load_pool())
 
     def test_six_vlm_and_two_generator_requests_run_together_without_duplicate_leases(self):

@@ -1,1 +1,1 @@
-"""Original GEdit-Bench English evaluation with the worker VLM."""
+"""Original GEdit-Bench English evaluation with the dedicated Judge."""

@@ -1,5 +1,7 @@
 # HarnessEdit / EditRouter
 
+> 部署更新（2026-11-25）：下文四卡 / 六 VLM 的分配与共用 Judge 描述为历史记录。当前统一使用 4×Qwen3.5-9B、2×Qwen3.8-27B Judge、2×Generator，见[当前 README](../../README.md#启动服务)；定性服务传入八个 GPU，见[更新后的定性指南](QUALITATIVE_CASES.md)。
+
 面向图像编辑的任务自适应执行框架。以可复用原语构成 Workflow，结合 Task Signature 与类别内的案例—原则记忆选择编辑流程，并支持按批积累经验。
 
 正式支持四个 Benchmark（RISEBench、KRISBench、ImgEdit Basic、GEdit-Bench EN）和三个 Generator（Qwen-Image-2.1、FLUX.2-klein-9B、BAGEL-7B-MoT）。框架说明见 [FRAMEWORK.md](FRAMEWORK.md)，完整实验设置、Memory 迁移与结果解释见 [EVALUATION.md](EVALUATION.md)。

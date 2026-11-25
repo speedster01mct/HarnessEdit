@@ -11,7 +11,7 @@ def execution_topology(root, generator, *, session_folder=None):
     def sanitize(value):
         if isinstance(value, dict):
             return {k: sanitize(v) for k, v in value.items() if k in {
-                'groups', 'vlm', 'generator', 'group_id', 'base_url', 'model', 'model_name',
+                'groups', 'vlm', 'judge', 'generator', 'prompt_enhancer', 'method', 'group_id', 'base_url', 'model', 'model_name',
                 'device', 'devices', 'visible_devices', 'gpu', 'gpus', 'generator_id'}}
         if isinstance(value, list):
             return [sanitize(v) for v in value]

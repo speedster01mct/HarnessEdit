@@ -83,10 +83,11 @@ def validate_config(config):
         from harnessedit.serving.paths import run_name
         run_name(services['run_name'])
     vlm = [str(v) for v in services.get('vlm_gpus', [])]
+    judges = [str(v) for v in services.get('judge_gpus', [])]
     edits = [str(v) for v in services.get('generator_gpus', [])]
-    if (len(vlm) != 6 or len(edits) != 2 or len(set(vlm + edits)) != 8
-            or any(not v.isdigit() for v in vlm + edits)):
-        raise ValueError('study requires six single-card VLMs and two single-card Generators')
+    if (len(vlm) != 4 or len(judges) != 2 or len(edits) != 2 or len(set(vlm + judges + edits)) != 8
+            or any(not v.isdigit() for v in vlm + judges + edits)):
+        raise ValueError('study requires four single-card VLMs, two Judges and two Generators')
     parallel = config.get('parallelism', {})
     if set(parallel) - {'max_in_flight'} or type(parallel.get('max_in_flight', 12)) is not int or parallel.get('max_in_flight', 12) < 1:
         raise ValueError('parallelism accepts only max_in_flight (positive integer); independent_jobs is removed')

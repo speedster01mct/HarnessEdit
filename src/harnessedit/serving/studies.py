@@ -17,23 +17,23 @@ from harnessedit.serving.paths import service_session, gpu_lease_path
 def validate_layout(options):
     from harnessedit.serving.pool import load_pool
     pool = load_pool() or {}
-    for role, key, count in [('vlm', 'vlm_gpus', 6), ('generator', 'generator_gpus', 2)]:
+    for role, key, count in [('vlm', 'vlm_gpus', 4), ('judge', 'judge_gpus', 2), ('generator', 'generator_gpus', 2)]:
         if not options.get('strict_layout', True):
             count = len(options[key])
         entries = pool.get(role, [])
         if len(entries) != count or {e.get('devices') for e in entries} != {str(v) for v in options[key]}:
             raise ValueError(f'{role}: expected {count} independent single-card replicas on {options[key]}')
-    if len(resolve_groups(options.get('groups', 'auto'))) != (6 if options.get('strict_layout', True) else len(options['vlm_gpus'])):
-        raise ValueError('supplement studies must use all six VLM entrances')
+    if len(resolve_groups(options.get('groups', 'auto'))) != (4 if options.get('strict_layout', True) else len(options['vlm_gpus'])):
+        raise ValueError('studies must use all four framework VLM entrances')
 
 
 @contextmanager
 def running(generator, root, options):
     config_dir = options.get("config_dir", str(project_root() / "configs"))
     extra = list(options.get("serve_args", []))
-    if any(arg in {'--vlm-gpus', '--generator-gpus', '--vlm-device', '--generator-device', '--groups'}
+    if any(arg.split('=')[0] in {'--vlm-gpus', '--judge-gpus', '--generator-gpus', '--vlm-device', '--judge-device', '--generator-device', '--groups'}
            for arg in extra):
-        raise ValueError('configure GPU placement through vlm_gpus/generator_gpus, not serve_args')
+        raise ValueError('configure GPU placement through vlm_gpus/judge_gpus/generator_gpus, not serve_args')
     # Do not allow a pass-through flag to silently escape this run's namespace.
     if any(arg == '--log-dir' or arg.startswith('--log-dir=') for arg in extra):
         raise ValueError('set services.root / --service-root instead of --log-dir in serve_args')
@@ -67,6 +67,7 @@ def running(generator, root, options):
         args = [sys.executable, "-m", "harnessedit", "serve", "--generator", generator,
                 "--config-dir", str(config_dir),
                 "--vlm-gpus", ','.join(str(v) for v in options['vlm_gpus']),
+                "--judge-gpus", ','.join(str(v) for v in options['judge_gpus']),
                 "--generator-gpus", ','.join(str(v) for v in options['generator_gpus']),
                 "--log-dir", str(folder / "logs")]
         environment = options.get("generator_envs", {}).get(generator)

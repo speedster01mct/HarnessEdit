@@ -2,6 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PYTHONPATH="$SCRIPT_DIR/../..${PYTHONPATH:+:$PYTHONPATH}"
 REPO_ROOT="$("${PYTHON_BIN:-python}" -c 'from harnessedit.common.paths import project_root; print(project_root())')"
 cd "$REPO_ROOT"
 export PYTHONPATH="$REPO_ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
@@ -10,41 +11,47 @@ usage() {
   cat <<'EOF'
 Usage: bash scripts/serve.sh [options]
 
-Independent pools (default):
+Independent pools (default: eight A800s):
   --generator ID              qwen_image2.1 (default), flux2_klein_9b, bagel_7b_mot
   --generator-env NAME        Optional conda environment for Generator processes
-  --prompt-enhancer ID        qwen-edit-pe, editthinker or hunyuan-promptenhancer-edit; eight free GPUs yield 2 specialist + 1 Generator + 5 Qwen Judges.
-  --pe-gpus DEVICES           Explicit prompt-enhancer GPUs; also specify --vlm-gpus and --generator-gpus.
-  --pe-base-port PORT         First prompt-enhancer port (8079).
-  --external-settings PATH    Prompt-enhancer config (configs/runtime/external_baselines.yaml).
   --config-dir PATH           Runtime config directory (default: configs)
-  --groups auto               Use all free GPUs; eight GPUs yield 6 VLM + 2 Generator.
-  --vlm-gpus DEVICES           One VLM replica per listed GPU, e.g. 0,1,2,3,4,5.
-  --generator-gpus DEVICES     One Generator replica per listed GPU, e.g. 6,7.
-                               Specify both lists together for manual pool layout.
-  --visible-devices DEVICES    Allowed GPU pool. Defaults to CUDA_VISIBLE_DEVICES,
-                               then nvidia-smi discovery.
+  --vlm-gpus DEVICES           Framework replicas, default GPU 0,1,2,3 (Qwen3.5-9B).
+  --judge-gpus DEVICES         Scoring replicas, default GPU 4,5 (Qwen3.8-27B).
+  --generator-gpus DEVICES     Generator replicas, default GPU 6,7.
+                               Specify all three lists together for manual layout.
+  --groups auto               Four task entrances share two Judges and two Generators.
+  --visible-devices DEVICES    Allowed GPUs; CUDA_VISIBLE_DEVICES or nvidia-smi discovery.
   --max-used-memory-mib MIB    Skip GPUs above this used-memory threshold (1024).
   --include-busy               Include busy GPUs after manual availability checks.
-  --vlm-base-port PORT         First VLM port (8011).
+  --vlm-base-port PORT         First framework VLM port (8011).
+  --judge-base-port PORT       First Judge port (8051).
   --generator-base-port PORT   First Generator port (8008).
   --port-stride INTEGER        Replica port increment (10).
   --log-dir DIR                Service logs (outputs/services/default/logs).
   --host HOST                  Bind host (127.0.0.1).
   --dry-run                    Print assignments without loading or writing files.
 
+Specialist baselines:
+  --prompt-enhancer ID        qwen-edit-pe, editthinker, hunyuan-promptenhancer-edit.
+  --pe-gpus DEVICES           Specialist replicas (default: first two framework GPUs).
+                               Co-resident model requests serialize by physical GPU.
+  --pe-base-port PORT         First specialist port (8079).
+  --external-settings PATH    configs/runtime/external_baselines.yaml.
+
 Explicit model placement:
-  --vlm-device DEVICES         One VLM model spanning these GPU(s).
+  --vlm-device DEVICES         One framework model spanning these GPU(s).
+  --judge-device DEVICES       One Judge spanning these GPU(s).
   --generator-device DEVICES   One Generator spanning these GPU(s).
-                               Model-specific device options load one VLM and one Generator.
+                               Specify all three; exclusive role assignments required.
   -h, --help                   Show help.
 
-Automatic allocation uses approximately 3:1 VLM/Generator replicas and skips busy
-GPUs. With one free GPU, both models share it and their requests are serialized.
-Explicit GPU lists override occupancy filtering. Judge shares the VLM pool;
-there is no dedicated Judge model. Each VLM is one task entrance; framework and
-Judge calls stay on that VLM. All entrances share idle Generators, registered in
-outputs/services/default/pool.json (override: EDITROUTER_SERVICE_MANIFEST).
+Automatic allocation requires eight available GPUs and uses exactly 4/2/2.
+Manual layouts may use different replica counts. The three primary pools are
+independent and cannot overlap. Models load local weights only; no downloads.
+Framework path: QWEN3_VL_MODEL_PATH or ../models/{vlms,vlm}/Qwen3.5-9B.
+Judge path: QWEN3_JUDGE_MODEL_PATH or ../models/{vlms,vlm}/Qwen3.8-27B.
+Manifest: outputs/services/default/pool.json (EDITROUTER_SERVICE_MANIFEST).
+
 EOF
 }
 
@@ -123,9 +130,11 @@ port_available() {
 
 visible_devices_arg=""
 vlm_devices_arg=""
+judge_devices_arg=""
 generator_devices_arg=""
 groups_arg="auto"
 vlm_gpus_arg=""
+judge_gpus_arg=""
 generator_gpus_arg=""
 pe_method=""
 pe_gpus_arg=""
@@ -134,6 +143,7 @@ external_settings="configs/runtime/external_baselines.yaml"
 max_used_memory_mib="1024"
 include_busy=0
 vlm_base_port="8011"
+judge_base_port="8051"
 generator_base_port="8008"
 port_stride="10"
 bind_host="127.0.0.1"
@@ -169,15 +179,21 @@ while (($#)); do
       vlm_devices_arg="$2"
       shift 2
       ;;
+    --judge-device|--judge-devices)
+      (($# >= 2)) || die "$1 requires a comma-separated device list"
+      judge_devices_arg="$2"
+      shift 2
+      ;;
     --generator-device|--generator-devices)
       (($# >= 2)) || die "$1 requires a comma-separated device list"
       generator_devices_arg="$2"
       shift 2
       ;;
-    --vlm-gpus|--generator-gpus|--pe-gpus)
+    --vlm-gpus|--judge-gpus|--generator-gpus|--pe-gpus)
       (($# >= 2)) || die "$1 requires a comma-separated GPU list"
       case "$1" in
         --vlm-gpus) vlm_gpus_arg="$2" ;;
+        --judge-gpus) judge_gpus_arg="$2" ;;
         --generator-gpus) generator_gpus_arg="$2" ;;
         --pe-gpus) pe_gpus_arg="$2" ;;
       esac
@@ -200,6 +216,11 @@ while (($#)); do
     --vlm-base-port)
       (($# >= 2)) || die "$1 requires a port"
       vlm_base_port="$2"
+      shift 2
+      ;;
+    --judge-base-port)
+      (($# >= 2)) || die "$1 requires a port"
+      judge_base_port="$2"
       shift 2
       ;;
     --generator-base-port)
@@ -241,9 +262,11 @@ done
 [[ -z "$pe_gpus_arg" || -n "$pe_method" ]] || die "--pe-gpus requires --prompt-enhancer"
 [[ "$max_used_memory_mib" =~ ^[0-9]+$ ]] || die "--max-used-memory-mib must be a non-negative integer"
 validate_port "--vlm-base-port" "$vlm_base_port"
+validate_port "--judge-base-port" "$judge_base_port"
 validate_port "--generator-base-port" "$generator_base_port"
 validate_port "--pe-base-port" "$pe_base_port"
 vlm_base_port=$((10#$vlm_base_port))
+judge_base_port=$((10#$judge_base_port))
 generator_base_port=$((10#$generator_base_port))
 pe_base_port=$((10#$pe_base_port))
 max_used_memory_mib=$((10#$max_used_memory_mib))
@@ -269,21 +292,18 @@ for device in "${gpu_pool[@]}"; do
 done
 
 vlm_explicit="${vlm_devices_arg:-${QWEN3_VL_VISIBLE_DEVICES:-}}"
+judge_explicit="${judge_devices_arg:-${QWEN3_JUDGE_VISIBLE_DEVICES:-}}"
 generator_explicit="${generator_devices_arg:-${QWEN_IMAGE_EDIT_VISIBLE_DEVICES:-}}"
-if [[ -n "$vlm_gpus_arg" || -n "$generator_gpus_arg" ]]; then
-  [[ -n "$vlm_gpus_arg" && -n "$generator_gpus_arg" ]] || die "specify both --vlm-gpus and --generator-gpus"
-  [[ -z "$vlm_explicit" && -z "$generator_explicit" && "$groups_arg" == "auto" ]] ||
-    die "replica GPU lists cannot be combined with model-spanning device options"
+if [[ -n "$vlm_gpus_arg$judge_gpus_arg$generator_gpus_arg" ]]; then
+  [[ -n "$vlm_gpus_arg" && -n "$judge_gpus_arg" && -n "$generator_gpus_arg" ]] || die "specify --vlm-gpus, --judge-gpus and --generator-gpus together"
+  [[ -z "$vlm_explicit$judge_explicit$generator_explicit" ]] || die "replica GPU lists cannot be combined with model-spanning device options"
 fi
-if [[ -n "$pe_method" ]]; then
-  [[ -z "$vlm_explicit" && -z "$generator_explicit" ]] || die "prompt-enhancer pools require replica GPU lists, not model-spanning options"
-  if [[ -n "$pe_gpus_arg" || -n "$vlm_gpus_arg" || -n "$generator_gpus_arg" ]]; then
-    [[ -n "$pe_gpus_arg" && -n "$vlm_gpus_arg" && -n "$generator_gpus_arg" ]] || die "explicit PE layout requires --pe-gpus, --vlm-gpus and --generator-gpus"
-  fi
+if [[ -n "$vlm_explicit$judge_explicit$generator_explicit" ]]; then
+  [[ -n "$vlm_explicit" && -n "$judge_explicit" && -n "$generator_explicit" ]] || die "specify --vlm-device, --judge-device and --generator-device together"
 fi
 
 declare -a free_pool=() busy_pool=()
-if ((include_busy == 1)) || [[ ( -n "$vlm_explicit" || -n "$generator_explicit" || -n "$vlm_gpus_arg" ) ]]; then
+if ((include_busy == 1)) || [[ ( -n "$vlm_explicit" || -n "$vlm_gpus_arg" ) ]]; then
   free_pool=("${gpu_pool[@]}")
 else
   usage_rows=""
@@ -325,70 +345,51 @@ fi
 
 ((${#free_pool[@]} > 0)) || die "no free GPU remains below ${max_used_memory_mib} MiB; use --include-busy or explicit GPU placement"
 
-declare -a vlm_assignments=() generator_assignments=() pe_assignments=()
+declare -a vlm_assignments=() judge_assignments=() generator_assignments=() pe_assignments=()
 if [[ -n "$vlm_gpus_arg" ]]; then
   vlm_gpus_arg="$(normalize_devices "$vlm_gpus_arg")" || die "invalid --vlm-gpus"
+  judge_gpus_arg="$(normalize_devices "$judge_gpus_arg")" || die "invalid --judge-gpus"
   generator_gpus_arg="$(normalize_devices "$generator_gpus_arg")" || die "invalid --generator-gpus"
-  validate_assignment VLM "$vlm_gpus_arg" "${gpu_pool[@]}"
-  validate_assignment Generator "$generator_gpus_arg" "${gpu_pool[@]}"
   IFS=',' read -r -a vlm_assignments <<< "$vlm_gpus_arg"
+  IFS=',' read -r -a judge_assignments <<< "$judge_gpus_arg"
   IFS=',' read -r -a generator_assignments <<< "$generator_gpus_arg"
-  if [[ -n "$pe_gpus_arg" ]]; then
-    pe_gpus_arg="$(normalize_devices "$pe_gpus_arg")" || die "invalid --pe-gpus"
-    validate_assignment PE "$pe_gpus_arg" "${gpu_pool[@]}"
-    IFS=',' read -r -a pe_assignments <<< "$pe_gpus_arg"
-  fi
-  declare -A assigned_pool_gpus=()
-  for device in "${vlm_assignments[@]}" "${generator_assignments[@]}" "${pe_assignments[@]}"; do
-    [[ -z "${assigned_pool_gpus[$device]:-}" ]] || die "GPU $device appears in more than one model replica"
+elif [[ -n "$vlm_explicit" ]]; then
+  vlm_assignments=("$(normalize_devices "$vlm_explicit")") || die "invalid VLM devices"
+  judge_assignments=("$(normalize_devices "$judge_explicit")") || die "invalid Judge devices"
+  generator_assignments=("$(normalize_devices "$generator_explicit")") || die "invalid Generator devices"
+else
+  ((${#free_pool[@]} >= 8)) || die "4/2/2 layout requires eight available GPUs; found ${#free_pool[@]}. Free the cards or explicitly set all three role lists."
+  vlm_assignments=("${free_pool[@]:0:4}")
+  judge_assignments=("${free_pool[@]:4:2}")
+  generator_assignments=("${free_pool[@]:6:2}")
+fi
+# Primary pools are exclusive even for a model spanning several cards.
+declare -A assigned_pool_gpus=()
+for assignment in "${vlm_assignments[@]}" "${judge_assignments[@]}" "${generator_assignments[@]}"; do
+  validate_assignment Model "$assignment" "${gpu_pool[@]}"
+  IFS=',' read -r -a assigned <<< "$assignment"
+  for device in "${assigned[@]}"; do
+    [[ -z "${assigned_pool_gpus[$device]:-}" ]] || die "GPU $device appears in more than one primary model replica"
     assigned_pool_gpus["$device"]=1
   done
-elif [[ -n "$vlm_explicit" || -n "$generator_explicit" ]]; then
-  vlm_devices="$(normalize_devices "${vlm_explicit:-${free_pool[0]}}")" || die "invalid VLM device list"
-  validate_assignment "VLM" "$vlm_devices" "${gpu_pool[@]}"
-  if [[ -n "$generator_explicit" ]]; then
-    generator_devices="$(normalize_devices "$generator_explicit")" || die "invalid Generator device list"
-  elif ((${#free_pool[@]} == 1)); then
-    generator_devices="${free_pool[0]}"
-  else
-    IFS=',' read -r -a assigned_vlm <<< "$vlm_devices"
-    generator_devices="${free_pool[0]}"
-    for device in "${free_pool[@]}"; do
-      if ! contains_device "$device" "${assigned_vlm[@]}"; then
-        generator_devices="$device"
-        break
-      fi
-    done
-  fi
-  validate_assignment "Generator" "$generator_devices" "${gpu_pool[@]}"
-  vlm_assignments+=("$vlm_devices")
-  generator_assignments+=("$generator_devices")
-elif [[ -n "$pe_method" ]]; then
-  available_count="${#free_pool[@]}"
-  ((available_count >= 3)) || die "official PE layout needs at least 3 free GPUs: PE, Generator and Judge"
-  pe_count=1
-  ((available_count < 6)) || pe_count=2
-  pe_assignments=("${free_pool[@]:0:pe_count}")
-  generator_assignments=("${free_pool[pe_count]}")
-  vlm_assignments=("${free_pool[@]:pe_count+1}")
-else
-  available_count="${#free_pool[@]}"
-  if ((available_count == 1)); then
-    vlm_assignments=("${free_pool[0]}")
-    generator_assignments=("${free_pool[0]}")
-  else
-    generator_count=$(((available_count + 2) / 4))
-    ((generator_count > 0)) || generator_count=1
-    vlm_count=$((available_count - generator_count))
-    vlm_assignments=("${free_pool[@]:0:vlm_count}")
-    generator_assignments=("${free_pool[@]:vlm_count}")
-  fi
-
+done
+if [[ -n "$pe_method" ]]; then
+  pe_gpus_arg="${pe_gpus_arg:-$(IFS=,; echo "${vlm_assignments[*]:0:2}")}"
+  pe_gpus_arg="$(normalize_devices "$pe_gpus_arg")" || die "invalid --pe-gpus"
+  validate_assignment PE "$pe_gpus_arg" "${gpu_pool[@]}"
+  IFS=',' read -r -a pe_assignments <<< "$pe_gpus_arg"
+  declare -A pe_seen=()
+  for device in "${pe_assignments[@]}"; do
+    [[ -z "${pe_seen[$device]:-}" ]] || die "duplicate PE GPU: $device"
+    pe_seen["$device"]=1
+  done
 fi
 
 vlm_count="${#vlm_assignments[@]}"
+judge_count="${#judge_assignments[@]}"
 generator_count="${#generator_assignments[@]}"
 pe_count="${#pe_assignments[@]}"
+((judge_base_port + (judge_count - 1) * port_stride <= 65535)) || die "Judge ports exceed 65535"
 ((vlm_base_port + (vlm_count - 1) * port_stride <= 65535)) || die "VLM ports exceed 65535"
 ((generator_base_port + (generator_count - 1) * port_stride <= 65535)) || die "Generator ports exceed 65535"
 ((pe_base_port + (pe_count - 1) * port_stride <= 65535)) || die "PE ports exceed 65535"
@@ -412,14 +413,21 @@ printf 'Visible GPU pool: %s\n' "$visible_devices"
 if ((${#busy_pool[@]})); then
   printf 'Skipped busy GPUs (> %s MiB used): %s\n' "$max_used_memory_mib" "${busy_pool[*]}"
 fi
-printf 'Independent pools: VLM=%s Generator=%s | task entrances=%s\n' "$vlm_count" "$generator_count" "$vlm_count"
-((pe_count == 0)) || printf 'Official prompt enhancer: PE=%s model=%s weights=%s | Qwen3.8 Judges=%s\n' "$pe_count" "$pe_model_name" "$pe_model_path" "$vlm_count"
-roles=(vlm generator)
+model_description="$("$python_bin" -m harnessedit.serving.models "$config_dir")"
+mapfile -t model_settings <<< "$model_description"
+vlm_model_path="${model_settings[0]}"; vlm_model_name="${model_settings[1]}"
+judge_model_path="${model_settings[2]}"; judge_model_name="${model_settings[3]}"
+printf 'Independent pools: VLM=%s Judge=%s Generator=%s | task entrances=%s\n' "$vlm_count" "$judge_count" "$generator_count" "$vlm_count"
+printf 'Framework: %s weights=%s\nJudge: %s weights=%s\n' "$vlm_model_name" "$vlm_model_path" "$judge_model_name" "$judge_model_path"
+((pe_count == 0)) || printf 'Official prompt enhancer: PE=%s model=%s weights=%s (shared-GPU requests serialize)\n' "$pe_count" "$pe_model_name" "$pe_model_path"
+roles=(vlm judge generator)
 ((pe_count == 0)) || roles+=(pe)
 declare -A claimed_ports=()
 for role in "${roles[@]}"; do
   if [[ "$role" == "vlm" ]]; then
     assignments=("${vlm_assignments[@]}"); base_port="$vlm_base_port"; label=VLM
+  elif [[ "$role" == "judge" ]]; then
+    assignments=("${judge_assignments[@]}"); base_port="$judge_base_port"; label=Judge
   elif [[ "$role" == "generator" ]]; then
     assignments=("${generator_assignments[@]}"); base_port="$generator_base_port"; label=Generator
   else
@@ -432,13 +440,9 @@ for role in "${roles[@]}"; do
     printf '  %s %s: GPU=%s http://%s:%s/v1\n' "$label" "$index" "${assignments[index]}" "$bind_host" "$port"
   done
 done
-printf 'Judge: reuses the VLM pool; no separate Judge model.\n'
 ((dry_run == 0)) || exit 0
-
-if [[ -z "${QWEN3_VL_MODEL_PATH:-}" ]]; then
-  QWEN3_VL_MODEL_PATH="$("$python_bin" -c 'import sys; from harnessedit.common.paths import models_root; from harnessedit.config import load_project_config; config=load_project_config(sys.argv[1]); print(models_root() / "vlms" / config.default["mllm"]["model"])' "$config_dir")"
-fi
-[[ -d "$QWEN3_VL_MODEL_PATH" ]] || die "VLM model directory does not exist: $QWEN3_VL_MODEL_PATH"
+[[ -d "$vlm_model_path" ]] || die "VLM model directory does not exist: $vlm_model_path"
+[[ -d "$judge_model_path" ]] || die "Judge model directory does not exist: $judge_model_path"
 [[ "$generator_model_path" == /* ]] || generator_model_path="$REPO_ROOT/$generator_model_path"
 [[ -d "$generator_model_path" ]] || die "Generator model directory does not exist: $generator_model_path"
 [[ -z "$pe_method" || -d "$pe_model_path" ]] || die "PE model directory does not exist: $pe_model_path"
@@ -457,7 +461,7 @@ flock -n "$pool_lock_fd" || die "a service-pool launcher is already running for 
 log_dir="$log_dir_arg"
 [[ "$log_dir" == /* ]] || log_dir="$REPO_ROOT/$log_dir"
 mkdir -p "$log_dir"
-printf 'Logs: %s/{vlm,generator,pe}_<N>.log\n' "$log_dir"
+printf 'Logs: %s/{vlm,judge,generator,pe}_<N>.log\n' "$log_dir"
 declare -a pids=() service_labels=() service_logs=()
 cleanup() {
   trap '' INT TERM
@@ -493,9 +497,11 @@ report_exited_services() {
 }
 
 pool_command=("$python_bin" -m harnessedit.serving.pool publish --owner-pid "$$"
-  --host "$bind_host" --vlm-base-port "$vlm_base_port"
+  --host "$bind_host" --vlm-base-port "$vlm_base_port" --judge-base-port "$judge_base_port"
+  --vlm-model "$vlm_model_name" --judge-model "$judge_model_name"
   --generator-base-port "$generator_base_port" --port-stride "$port_stride" --generator-id "$generator_id")
 for devices in "${vlm_assignments[@]}"; do pool_command+=(--vlm-devices "$devices"); done
+for devices in "${judge_assignments[@]}"; do pool_command+=(--judge-devices "$devices"); done
 for devices in "${generator_assignments[@]}"; do pool_command+=(--generator-devices "$devices"); done
 if [[ -n "$pe_method" ]]; then
   pool_command+=(--pe-method "$pe_method" --pe-model "$pe_model_name" --pe-base-port "$pe_base_port")
@@ -506,7 +512,10 @@ fi
 for role in "${roles[@]}"; do
   if [[ "$role" == "vlm" ]]; then
     assignments=("${vlm_assignments[@]}"); base_port="$vlm_base_port"
-    model_path="$QWEN3_VL_MODEL_PATH"; model_name="${QWEN3_VL_MODEL_NAME:-}"
+    model_path="$vlm_model_path"; model_name="$vlm_model_name"
+  elif [[ "$role" == "judge" ]]; then
+    assignments=("${judge_assignments[@]}"); base_port="$judge_base_port"
+    model_path="$judge_model_path"; model_name="$judge_model_name"
   elif [[ "$role" == "generator" ]]; then
     assignments=("${generator_assignments[@]}"); base_port="$generator_base_port"
     model_path="$generator_model_path"; model_name="${generator_settings[1]}"
@@ -520,6 +529,10 @@ for role in "${roles[@]}"; do
       service_command=("$python_bin" -m harnessedit.serving.qwen3_vl --model-path "$model_path"
         --device-map "${QWEN3_VL_DEVICE_MAP:-auto}" --max-memory "${QWEN3_VL_MAX_MEMORY:-}"
         --dtype "${QWEN3_VL_DTYPE:-bfloat16}")
+    elif [[ "$role" == "judge" ]]; then
+      service_command=("$python_bin" -m harnessedit.serving.qwen3_vl --model-path "$model_path"
+        --device-map "${QWEN3_JUDGE_DEVICE_MAP:-auto}" --max-memory "${QWEN3_JUDGE_MAX_MEMORY:-}"
+        --dtype "${QWEN3_JUDGE_DTYPE:-bfloat16}")
     elif [[ "$role" == "generator" ]]; then
       service_command=("${generator_python[@]}" -m harnessedit.serving.image_edit --generator "$generator_id"
         --config-dir "$config_dir" --model-path "$model_path"

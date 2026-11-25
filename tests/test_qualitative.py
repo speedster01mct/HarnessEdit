@@ -27,7 +27,8 @@ class QualitativeTests(unittest.TestCase):
             'external_settings': str(ROOT / 'configs/runtime/external_baselines.yaml'),
             'generator': [{'base_url': 'http://generator/v1', 'devices': '0', 'model': 'Qwen-Image-2.1',
                            'generator_id': services.GENERATOR}],
-            'vlm': [{'base_url': 'http://vlm/v1', 'devices': '3', 'model': 'Qwen3.8-27B'}],
+            'vlm': [{'base_url': 'http://vlm/v1', 'devices': '3', 'model': 'Qwen3.5-9B'}],
+            'judge': [{'base_url': 'http://judge/v1', 'devices': '4', 'model': 'Qwen3.8-27B'}],
             'prompt_enhancer': [
                 {'base_url': 'http://pe/v1', 'devices': '1', 'method': 'qwen-edit-pe', 'model': 'Qwen-Image-2.1-PE-I2I'},
                 {'base_url': 'http://thinker/v1', 'devices': '2', 'method': 'editthinker', 'model': 'EditThinker-8B'}]}
@@ -114,18 +115,20 @@ class QualitativeTests(unittest.TestCase):
         self.assertIn('Generator disconnected', (folder / 'run.log').read_text())
         self.assertFalse((folder / 'final_image.png').exists())
 
-    def test_four_card_plan_has_one_model_on_each_card(self):
+    def test_eight_card_plan_preserves_all_three_primary_pools(self):
         args = SimpleNamespace(config_dir=ROOT / 'configs', external_settings=ROOT / 'configs/runtime/external_baselines.yaml',
-            host='127.0.0.1', gpus=services.parse_gpus('4,5,6,7'), generator_port=8008,
-            qwenpe_port=8079, editthinker_port=8099, vlm_port=8011)
+            host='127.0.0.1', gpus=services.parse_gpus('0,1,2,3,4,5,6,7'), generator_port=8008,
+            qwenpe_port=8079, editthinker_port=8099, vlm_port=8011, judge_port=8051)
         with services.bind_services(self.root / 'unpublished.json'):
             plans = services.service_plan(args)
-        self.assertEqual([p['entry']['devices'] for p in plans], ['4', '5', '6', '7'])
-        self.assertEqual([p['role'] for p in plans], ['generator', 'qwenpei2i', 'editthinker', 'vlm'])
-        self.assertEqual(plans[0]['command'][plans[0]['command'].index('--load-mode') + 1], 'single')
-        self.assertEqual(len({p['port'] for p in plans}), 4)
+        self.assertEqual([p['entry']['devices'] for p in plans], ['0','1','2','3','4','5','6','7','0','1'])
+        self.assertEqual([p['role'] for p in plans], ['vlm']*4 + ['judge']*2 + ['generator']*2 + ['prompt_enhancer']*2)
+        self.assertEqual({p['entry']['model'] for p in plans[:4]}, {'Qwen3.5-9B'})
+        self.assertEqual({p['entry']['model'] for p in plans[4:6]}, {'Qwen3.8-27B'})
+        self.assertEqual(plans[6]['command'][plans[6]['command'].index('--load-mode') + 1], 'single')
+        self.assertEqual(len({p['port'] for p in plans}), 10)
         with self.assertRaises(argparse.ArgumentTypeError):
-            services.parse_gpus('0,00,2,3')
+            services.parse_gpus('0,00,2,3,4,5,6,7')
 
     def test_manifest_is_not_discovered_from_benchmark_pool(self):
         with patch.object(services, 'active_path', return_value=self.root / 'missing.json'), \
@@ -152,12 +155,12 @@ class QualitativeTests(unittest.TestCase):
     def test_launcher_interrupt_stops_only_owned_children_and_removes_pointer(self):
         weights = self.root / 'weights'
         weights.mkdir()
-        plans = [{'role': role, 'entry': {**copy.deepcopy(entry), 'model_path': str(weights)},
+        plans = [{'role': role, 'label': f'{role}_{index}', 'entry': {**copy.deepcopy(entry), 'model_path': str(weights)},
                   'port': 10000 + index, 'command': ['not-executed']}
                  for index, (role, entry) in enumerate([
-                     ('generator', self.pool['generator'][0]), ('qwenpei2i', self.pool['prompt_enhancer'][0]),
-                     ('editthinker', self.pool['prompt_enhancer'][1]), ('vlm', self.pool['vlm'][0])])]
-        children = [Mock(pid=10000 + i) for i in range(4)]
+                     ('generator', self.pool['generator'][0]), ('prompt_enhancer', self.pool['prompt_enhancer'][0]),
+                     ('prompt_enhancer', self.pool['prompt_enhancer'][1]), ('vlm', self.pool['vlm'][0]), ('judge', self.pool['judge'][0])])]
+        children = [Mock(pid=10000 + i) for i in range(5)]
         for child in children:
             child.poll.return_value = None
         pointer = self.root / 'active.json'

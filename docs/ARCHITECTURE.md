@@ -1,5 +1,7 @@
 # HarnessEdit 架构
 
+主服务固定为八张 A800：四份单卡 Qwen3.5-9B 框架 VLM（GPU 0–3）、两份单卡 Qwen3.8-27B Judge（4–5）、两份所选生成器（6–7）。`serving.pool` 分别租用三类模型；Judge 请求只在 Judge 副本间调度。`config.with_service_group` 分别绑定框架与评分端点，`evaluator` 不再被 `mllm` 强制覆盖。pool manifest 和续跑拓扑记录 Judge 身份与 GPU 分配。专用 baseline 可与 9B 共卡，其请求按物理 GPU 互斥。
+
 当前日常入口采用 Bash：`run_case.sh` 进入 `case.py`，`run_benchmarks.sh` / `run_baselines.sh` 共用 `experiments/benchmark.py` 的显式任务矩阵，`run_warmup.sh` 和 `train_mlp.sh` 分别进入两个独立生命周期入口。这些入口直接调用下方已有 runtime / engine，不依赖 console-script 安装或统一 CLI 转发。旧 main / ablation / extension 入口继续兼容。
 
 `common/generators.py` 在读取边界统一 Qwen 名称和 Flux 别名，旧发布文件及哈希保持不变。`common/run_paths.py` 提供默认路径和已发布资产指针；warm-up 工作区引用原始冻结数据并验证 manifest，数据与新运行产物分别存放。

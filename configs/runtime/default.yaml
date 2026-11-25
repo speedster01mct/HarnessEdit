@@ -1,7 +1,7 @@
 signature_llm:
   default: qwen3_vl_analyzer
   base_url: http://127.0.0.1:8011/v1
-  model: Qwen3.8-27B
+  model: Qwen3.5-9B
   api_key_env: ""
   default_params:
     temperature: 0.0
@@ -18,7 +18,7 @@ signature_llm:
 mllm:
   default: qwen3_vl
   base_url: http://127.0.0.1:8011/v1
-  model: Qwen3.8-27B
+  model: Qwen3.5-9B
   api_key_env: ""
   default_params:
     temperature: 0.0
@@ -40,8 +40,10 @@ mllm:
 
 evaluator:
   default: qwen3_vl_evaluator
-  # Reuse this worker's already loaded VLM; no additional Judge GPU/model.
-  # Model, endpoint and authentication inherit from mllm; configure scoring only.
+  # Independent scoring pool; framework Verify remains on the 9B VLM.
+  base_url: http://127.0.0.1:8051/v1
+  model: Qwen3.8-27B
+  api_key_env: ""
   max_retries: 1
   default_params:
     temperature: 0.0
@@ -166,7 +168,7 @@ structure:
   enabled: true
   backend: qwen3_vl_structure
   base_url: http://127.0.0.1:8011/v1
-  model: Qwen3.8-27B
+  model: Qwen3.5-9B
   api_key_env: ""
   renderer_enabled: true
   temperature: 0.0

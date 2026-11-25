@@ -75,7 +75,7 @@ class LatencyModel:
                       "revision": self.context.get("generator_revision"), "vlm": self.context.get("vlm"),
                       "execution": self.context.get("method"),
                       "timing_profile": options.get("profile", "default"),
-                      "pool_sizes": [len(pool.get(role, pool.get("groups", []))) for role in ("vlm", "generator")]})[:24]
+                      "pool_sizes": [len(pool.get(role, pool.get("groups", []))) for role in ("vlm", "judge", "generator", "prompt_enhancer")]})[:24]
         self.path = project_path(options.get("directory", "outputs/cache/latency")) / (key + ".json")
 
     def table(self):

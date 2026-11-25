@@ -1,5 +1,7 @@
 # D / E：Warm-Online 补充实验运行说明
 
+> 部署更新（2026-11-25）：下文四卡 / 六 VLM 的分配与共用 Judge 描述为历史记录。当前统一使用 4×Qwen3.5-9B、2×Qwen3.8-27B Judge、2×Generator，见[当前 README](../../README.md#启动服务)；定性服务传入八个 GPU，见[更新后的定性指南](QUALITATIVE_CASES.md)。
+
 当前实现使用 **schema_version: 2**。本版已编写代码与回归用例，仅静态审阅，未执行脚本、测试或模型实验。
 
 | 脚本 | 新增执行内容 | 默认规模 |

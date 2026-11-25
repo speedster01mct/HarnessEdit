@@ -27,6 +27,8 @@ class ProjectConfig:
     skills: dict[str, Any]
     taxonomy: dict[str, Any]
     config_dir: Path
+    # Preserve the configured pool origin when binding a config more than once.
+    judge_pool_url: str | None = None
 
 
 def load_mapping(path: str | Path, *, _stack=()) -> dict[str, Any]:
@@ -177,6 +179,7 @@ def load_project_config(config_dir: str | Path = "configs", *, generator: str | 
     for key, value in default.get("paths", {}).items():
         if isinstance(value, str):
             default["paths"][key] = value.replace("{generator}", selected)
+    judge_pool_url = default.get("evaluator", {}).get("base_url")
     _apply_service_endpoint_overrides(default, generators)
     return ProjectConfig(
         default=default,
@@ -189,6 +192,7 @@ def load_project_config(config_dir: str | Path = "configs", *, generator: str | 
         skills=skills,
         taxonomy=taxonomy,
         config_dir=root,
+        judge_pool_url=judge_pool_url,
     )
 
 
@@ -198,11 +202,14 @@ def _apply_service_endpoint_overrides(
 ) -> None:
     """Point one process at a service group without copying YAML configs."""
     vlm_url = os.environ.get("EDITROUTER_VLM_BASE_URL", "").strip().rstrip("/")
+    judge_url = os.environ.get("EDITROUTER_JUDGE_BASE_URL", "").strip().rstrip("/")
     generator_url = (
         os.environ.get("EDITROUTER_GENERATOR_BASE_URL", "").strip().rstrip("/")
     )
     group = os.environ.get("EDITROUTER_SERVICE_GROUP", "").strip()
-    pool = load_pool() if not group and not vlm_url and not generator_url else None
+    # Each role's override is independent; overriding the framework URL must not
+    # discard the Judge endpoints registered in a manifest.
+    pool = load_pool()
     if group or (not vlm_url and not generator_url and pool):
         group = group or str(pool["groups"][0]["group_id"] if "groups" in pool else 0)
         if not group.isdigit():
@@ -213,11 +220,14 @@ def _apply_service_endpoint_overrides(
             raise ConfigError(str(exc)) from exc
         vlm_url = vlm_url or resolved_vlm
         generator_url = generator_url or resolved_generator
-    _set_service_endpoints(default, generators, vlm_url, generator_url)
+    if (group or pool or os.environ.get("EDITROUTER_JUDGE_BASE_PORT")) and default.get("evaluator", {}).get("model"):
+        from harnessedit.serving.pool import judge_service_url
+        judge_url = judge_url or judge_service_url(int(group or 0), default_url=default["evaluator"]["base_url"])
+    _set_service_endpoints(default, generators, vlm_url, generator_url, judge_url)
 
 
 def _set_service_endpoints(
-    default: dict, generators: dict, vlm_url: str, generator_url: str
+    default: dict, generators: dict, vlm_url: str, generator_url: str, judge_url: str = ""
 ) -> None:
     if vlm_url:
         for section in ("signature_llm", "mllm", "structure"):
@@ -227,10 +237,16 @@ def _set_service_endpoints(
 
     evaluator = default.get("evaluator")
     if isinstance(evaluator, dict):
-        # Scoring has its own prompts/parameters, but always uses this worker's VLM.
-        mllm = default.get("mllm", {})
-        for key in ("base_url", "model", "api_key_env"):
-            evaluator[key] = mllm.get(key, "")
+        # Legacy configs with no scoring identity still inherit their worker.
+        # An explicit Judge identity must never be replaced by the framework model.
+        if not evaluator.get("model"):
+            mllm = default.get("mllm", {})
+            for key in ("base_url", "model", "api_key_env"):
+                evaluator[key] = mllm.get(key, "")
+        if vlm_url and evaluator.get("model") == default.get("mllm", {}).get("model"):
+            evaluator["base_url"] = vlm_url
+        if judge_url:
+            evaluator["base_url"] = judge_url
         for key in ("base_urls", "use_service_group"):
             evaluator.pop(key, None)
 
@@ -244,9 +260,13 @@ def with_service_group(config: ProjectConfig, group: int) -> ProjectConfig:
     default, generators = copy.deepcopy(config.default), copy.deepcopy(
         config.generators
     )
-    _set_service_endpoints(default, generators, *service_group_urls(group))
-    return ProjectConfig(default, config.workflows, generators, config.skills,
-                         config.taxonomy, config.config_dir)
+    from harnessedit.serving.pool import judge_service_url
+    evaluator = default.get("evaluator", {})
+    dedicated = evaluator.get("model") != default.get("mllm", {}).get("model")
+    origin = config.judge_pool_url or evaluator.get("base_url", "http://127.0.0.1:8051/v1")
+    judge_url = judge_service_url(group, default_url=origin) if dedicated else ""
+    _set_service_endpoints(default, generators, *service_group_urls(group), judge_url)
+    return replace(config, default=default, generators=generators, judge_pool_url=origin)
 
 
 def with_router(config: ProjectConfig, strategy="harness", *, settings_path="configs/training/router.yaml",

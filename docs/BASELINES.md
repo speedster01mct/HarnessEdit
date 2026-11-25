@@ -53,7 +53,9 @@ bash scripts/run_baselines.sh --dry-run
 
 使用 auto 前，请先在此前手工启动的服务终端按 Ctrl+C 释放所需 GPU；复用手工服务时使用下面的 existing 方式。
 
-默认 GPU 布局是三张卡：控制 VLM 0、编辑生成器 1、专用模型 2。配置位于 `configs/serving/baselines.yaml`。只有当前阶段的专用模型被加载；脚本只关闭本次自行启动的进程。
+主服务统一为八卡：GPU 0–3 各一份 Qwen3.5-9B，GPU 4–5 各一份 Qwen3.8-27B Judge，GPU 6–7 各一份当前生成器。配置位于 `configs/serving/baselines.yaml`。只有当前阶段的专用模型被加载；脚本只关闭本次自行启动的进程。
+
+八张卡已分配给主服务，专用 PE 默认额外驻留在 GPU 0、1，与对应的 9B 模型共用显存；按物理 GPU 的请求锁串行执行，不能与同卡的框架调用并发。两份生成器与两份 27B Judge 保持独立。此布局需要显存容纳同卡两个模型，尚未在本次修改中实测；可通过预设的 `pe_gpus` 指向额外可用 GPU，或用 `existing` 接入已部署的专用服务。不会以 9B 模型冒充专用 baseline 权重。
 
 权重与端点见 `configs/runtime/external_baselines.yaml`；默认权重位于 `../models/vlms/` 下。保留各方法原有提示、推理参数和生成轮数，不用通用 VLM 代替专用 PE 权重。
 
@@ -92,4 +94,4 @@ bash scripts/run_baselines.sh \
   --resume outputs/baselines/rise_baselines --report-only
 ```
 
-相同样本使用一致输入、生成器配置和 seed。质量由对应 benchmark 的原生 Judge 评分；缺失或失败记录不会当作完整实验。EditThinker 的内部编辑轮次计入方法成本，最终 Judge 独立记录。
+相同样本使用一致输入、生成器配置和 seed。质量由独立 Qwen3.8-27B 执行对应 benchmark 的原生评分协议；缺失或失败记录不会当作完整实验。EditThinker 的内部编辑轮次计入方法成本，最终 Judge 独立记录。

@@ -41,8 +41,9 @@ class ArchitectureTests(unittest.TestCase):
             self.assertIn(f'ablations/{kind}', profile['output_root'])
         for name in ['tradeoff', 'continual']:
             profile = load_mapping(ROOT / f'configs/experiments/extensions/{name}.yaml')
-            self.assertEqual(len(profile['services']['vlm_gpus']), 6)
+            self.assertEqual(len(profile['services']['vlm_gpus']), 4)
             self.assertEqual(len(profile['services']['generator_gpus']), 2)
+            self.assertEqual(profile['services']['judge_gpus'], [4, 5])
             self.assertEqual(profile['seed'], 0)
 
     def test_vendored_prompts_keep_their_source_hashes(self):

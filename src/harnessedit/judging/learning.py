@@ -60,7 +60,7 @@ def learning_settings(base, settings=None):
             "transport_retries": 1, "format_retries": 1, "temperature": 0,
             "max_tokens": 4096, "enable_thinking": False, "image_max_side": 768,
             "detail": "high", "timeout_seconds": 600, **(settings or {}),
-            "model": base.default["mllm"]["model"]}
+            "model": base.default["evaluator"]["model"]}
 
 
 def _checks(raw):

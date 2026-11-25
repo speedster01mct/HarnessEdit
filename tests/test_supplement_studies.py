@@ -348,10 +348,11 @@ class StudyTests(unittest.TestCase):
         invalid['continual']['order_seeds'] = [0, 1, 2]
         with self.assertRaisesRegex(ValueError, 'no Reset'):
             validate_config(invalid)
-        self.assertEqual(len(config['services']['vlm_gpus']), 6)
+        self.assertEqual(len(config['services']['vlm_gpus']), 4)
         self.assertEqual(len(config['services']['generator_gpus']), 2)
+        self.assertEqual(config['services']['judge_gpus'], [4, 5])
         config['services']['generator_gpus'] = [0, 7]
-        with self.assertRaisesRegex(ValueError, 'six single-card'):
+        with self.assertRaisesRegex(ValueError, 'four single-card'):
             validate_config(config)
 
     def test_request_pool_releases_task_level_vlm_reservations(self):

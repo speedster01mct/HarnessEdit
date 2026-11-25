@@ -206,156 +206,71 @@ class ScriptTests(unittest.TestCase):
         self.assertIn("--service-group", completed.stdout)
         self.assertIn("repeat for multi-image", completed.stdout)
 
-    def test_service_pool_dry_run_builds_six_vlm_and_two_generator_replicas(self) -> None:
-        completed = subprocess.run(
-            [
-                "bash",
-                str(SERVE_SCRIPT),
-                "--visible-devices",
-                "0,1,2,3,4,5,6,7",
-                "--groups",
-                "auto",
-                "--include-busy",
-                "--dry-run",
-            ],
-            cwd=ROOT,
-            check=False,
-            text=True,
-            capture_output=True,
-        )
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertIn("Independent pools: VLM=6 Generator=2", completed.stdout)
-        self.assertIn("task entrances=6", completed.stdout)
-        self.assertIn("VLM 0: GPU=0", completed.stdout)
-        self.assertIn("http://127.0.0.1:8011/v1", completed.stdout)
-        self.assertIn("http://127.0.0.1:8008/v1", completed.stdout)
-        self.assertIn("VLM 5: GPU=5", completed.stdout)
-        self.assertIn("http://127.0.0.1:8041/v1", completed.stdout)
-        self.assertIn("http://127.0.0.1:8018/v1", completed.stdout)
+    def serve_dry(self, *flags, environment=None):
+        return subprocess.run(["bash", str(SERVE_SCRIPT), "--visible-devices", "0,1,2,3,4,5,6,7",
+                               "--dry-run", *flags], cwd=ROOT, env=environment,
+                              capture_output=True, text=True, timeout=10)
 
-    def test_official_pe_layout_loads_two_enhancers_one_generator_five_judges(self):
-        result = subprocess.run(["bash", str(SERVE_SCRIPT), "--prompt-enhancer", "qwen-edit-pe",
-            "--visible-devices", "0,1,2,3,4,5,6,7", "--include-busy", "--dry-run"],
-            cwd=ROOT, capture_output=True, text=True, timeout=10)
+    def test_service_pool_dry_run_builds_four_vlm_two_judge_two_generator_replicas(self):
+        result = self.serve_dry("--include-busy")
         self.assertEqual(result.returncode, 0, result.stderr)
-        for value in ("VLM=5 Generator=1", "PE=2", "task entrances=5", "PE 0: GPU=0", "PE 1: GPU=1",
-                      "Generator 0: GPU=2", "VLM 0: GPU=3", "VLM 4: GPU=7", ":8079/v1", ":8089/v1"):
+        self.assertIn("Independent pools: VLM=4 Judge=2 Generator=2", result.stdout)
+        self.assertIn("task entrances=4", result.stdout)
+        for value in ("Framework: Qwen3.5-9B", "Judge: Qwen3.8-27B", "VLM 3: GPU=3",
+                      "Judge 0: GPU=4", "Judge 1: GPU=5", "Generator 0: GPU=6", "Generator 1: GPU=7",
+                      ":8011/v1", ":8041/v1", ":8051/v1", ":8061/v1", ":8008/v1", ":8018/v1"):
             self.assertIn(value, result.stdout)
 
-    def test_editthinker_layout_uses_specialist_replicas_with_both_main_generators(self):
-        for generator in ("qwen_image2.1", "flux2_klein_9b"):
-            result = subprocess.run(["bash", str(SERVE_SCRIPT), "--prompt-enhancer", "editthinker",
-                "--generator", generator, "--visible-devices", "0,1,2,3,4,5,6,7", "--include-busy", "--dry-run"],
-                cwd=ROOT, capture_output=True, text=True, timeout=10)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            for value in ("VLM=5 Generator=1", "PE=2", "PE 0: GPU=0", "PE 1: GPU=1", "EditThinker-8B",
-                          "Generator 0: GPU=2", "VLM 0: GPU=3", "VLM 4: GPU=7"):
-                self.assertIn(value, result.stdout)
+    def test_baselines_preserve_primary_layout_and_cohost_specialist_replicas(self):
+        for method in ("qwen-edit-pe", "editthinker", "hunyuan-promptenhancer-edit"):
+            for generator in ("qwen_image2.1", "flux2_klein_9b"):
+                with self.subTest(method=method, generator=generator):
+                    result = self.serve_dry("--include-busy", "--prompt-enhancer", method, "--generator", generator)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    for value in ("VLM=4 Judge=2 Generator=2", "PE=2", "PE 0: GPU=0", "PE 1: GPU=1",
+                                  "Generator 0: GPU=6", "VLM 0: GPU=0", "Judge 0: GPU=4", ":8079/v1", ":8089/v1"):
+                        self.assertIn(value, result.stdout)
 
-    def test_official_pe_layout_skips_busy_cards_and_allows_explicit_placement(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            fake = Path(temporary) / "nvidia-smi"
-            fake.write_text("#!/usr/bin/env python3\nprint('0, 0\\n1, 40000\\n2, 0\\n3, 0\\n4, 0\\n5, 0\\n6, 0\\n7, 0')\n")
-            fake.chmod(0o755)
-            environment = {**os.environ, "PATH": f"{temporary}:{os.environ['PATH']}"}
-            result = subprocess.run(["bash", str(SERVE_SCRIPT), "--prompt-enhancer", "qwen-edit-pe",
-                "--visible-devices", "0,1,2,3,4,5,6,7", "--dry-run"], cwd=ROOT, env=environment,
-                capture_output=True, text=True, timeout=10)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("VLM=4 Generator=1", result.stdout)
-        self.assertIn("PE=2", result.stdout)
-        self.assertIn("PE 1: GPU=2", result.stdout)
-        explicit = subprocess.run(["bash", str(SERVE_SCRIPT), "--prompt-enhancer", "qwen-edit-pe",
-            "--visible-devices", "0,1,2,3,4,5,6,7", "--pe-gpus", "6,7", "--generator-gpus", "5",
-            "--vlm-gpus", "0,1,2,3,4", "--dry-run"], cwd=ROOT, capture_output=True, text=True, timeout=10)
-        self.assertEqual(explicit.returncode, 0, explicit.stderr)
-        self.assertIn("PE 0: GPU=6", explicit.stdout)
-        self.assertIn("Generator 0: GPU=5", explicit.stdout)
-
-    def test_service_pool_skips_gpus_above_memory_threshold(self) -> None:
+    def test_busy_cards_cannot_silently_reduce_the_eight_card_layout(self):
         with tempfile.TemporaryDirectory() as temp:
             fake = Path(temp) / "nvidia-smi"
-            fake.write_text(
-                "#!/usr/bin/env python3\n"
-                "print('0, 0\\n1, 32000\\n2, 0\\n3, 0\\n4, 2000\\n5, 0\\n6, 0\\n7, 0')\n",
-                encoding="utf-8",
-            )
+            fake.write_text("#!/usr/bin/env python3\nprint('0, 0\\n1, 32000\\n2, 0\\n3, 0\\n4, 2000\\n5, 0\\n6, 0\\n7, 0')\n")
             fake.chmod(0o755)
-            environment = dict(os.environ)
-            environment["PATH"] = f"{temp}:{environment['PATH']}"
-            completed = subprocess.run(
-                [
-                    "bash",
-                    str(SERVE_SCRIPT),
-                    "--visible-devices",
-                    "0,1,2,3,4,5,6,7",
-                    "--groups",
-                    "auto",
-                    "--dry-run",
-                ],
-                cwd=ROOT,
-                env=environment,
-                check=False,
-                text=True,
-                capture_output=True,
-            )
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertIn("Skipped busy GPUs (> 1024 MiB used): 1(32000MiB) 4(2000MiB)", completed.stdout)
-        self.assertIn("Independent pools: VLM=4 Generator=2", completed.stdout)
-        self.assertIn("VLM 0: GPU=0", completed.stdout)
-        self.assertIn("VLM 1: GPU=2", completed.stdout)
+            result = self.serve_dry(environment={**os.environ, "PATH": f"{temp}:{os.environ['PATH']}"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("eight available GPUs; found 6", result.stderr)
 
-    def test_pooled_vlms_also_serve_as_judges(self) -> None:
-        result = subprocess.run(["bash", str(SERVE_SCRIPT), "--visible-devices", "0,1,2,3,4,5,6,7",
-                                 "--groups", "auto", "--include-busy", "--dry-run"],
-                                capture_output=True, text=True, timeout=10)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Independent pools: VLM=6 Generator=2", result.stdout)
-        self.assertIn("Generator 0: GPU=6", result.stdout)
-        self.assertIn("Generator 1: GPU=7", result.stdout)
-        self.assertIn("reuses the VLM pool", result.stdout)
-        self.assertNotIn("9011", result.stdout)
-
-    def test_group_judges_follow_available_cards_and_removed_flags_are_rejected(self) -> None:
-        for devices, vlm, generator in (("0,1,2,3,4,5,6", 5, 2), ("0,1,2,3,4,5", 4, 2), ("0,1,2", 2, 1), ("0", 1, 1)):
-            with self.subTest(devices=devices):
-                result = subprocess.run(["bash", str(SERVE_SCRIPT), "--visible-devices", devices,
-                    "--groups", "auto", "--include-busy", "--dry-run"],
-                    capture_output=True, text=True, timeout=10)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn(f"Independent pools: VLM={vlm} Generator={generator}", result.stdout)
-                self.assertIn("reuses the VLM pool", result.stdout)
-        for option in ("--judges", "--judge-devices", "--judge-base-port"):
-            result = subprocess.run(["bash", str(SERVE_SCRIPT), option, "1", "--dry-run"],
-                capture_output=True, text=True, timeout=10)
+    def test_automatic_placement_requires_eight_cards(self):
+        for devices in ("0,1,2,3,4,5,6", "0,1,2", "0"):
+            result = subprocess.run(["bash", str(SERVE_SCRIPT), "--visible-devices", devices,
+                                    "--include-busy", "--dry-run"], capture_output=True, text=True, timeout=10)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("unknown option", result.stderr)
+            self.assertIn("eight available GPUs", result.stderr)
 
-    def test_manual_replica_pools_and_model_spanning_placement(self) -> None:
+    def test_manual_replica_pools_and_model_spanning_placement(self):
         cases = [
-            (["--vlm-gpus", "0,2,4,5", "--generator-gpus", "6,7"],
-             ["Independent pools: VLM=4 Generator=2", "VLM 1: GPU=2", "Generator 0: GPU=6"]),
-            (["--vlm-device", "1", "--generator-device", "3,4"],
-             ["Independent pools: VLM=1 Generator=1", "VLM 0: GPU=1", "Generator 0: GPU=3,4"]),
-        ]
+            (["--vlm-gpus", "0,2", "--judge-gpus", "4,5", "--generator-gpus", "6,7"],
+             ["VLM=2 Judge=2 Generator=2", "VLM 1: GPU=2", "Judge 1: GPU=5", "Generator 0: GPU=6"]),
+            (["--vlm-device", "0,1", "--judge-device", "2,3", "--generator-device", "6,7"],
+             ["VLM=1 Judge=1 Generator=1", "VLM 0: GPU=0,1", "Judge 0: GPU=2,3", "Generator 0: GPU=6,7"])]
         for flags, expected in cases:
-            with self.subTest(flags=flags):
-                result = subprocess.run(["bash", str(SERVE_SCRIPT), "--visible-devices", "0,1,2,3,4,5,6,7",
-                                         "--include-busy", "--dry-run", *flags], capture_output=True, text=True, timeout=10)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                for text in expected:
-                    self.assertIn(text, result.stdout)
-        for flags in (["--vlm-gpus", "0"], ["--vlm-gpus", "0,1", "--generator-gpus", "1"],
-                      ["--vlm-gpus", "0", "--generator-gpus", "7", "--groups", "2"]):
-            result = subprocess.run(["bash", str(SERVE_SCRIPT), "--visible-devices", "0,1,2,3,4,5,6,7",
-                                     "--dry-run", *flags], capture_output=True, text=True, timeout=10)
-            self.assertNotEqual(result.returncode, 0)
+            result = self.serve_dry("--include-busy", *flags)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for value in expected:
+                self.assertIn(value, result.stdout)
+        invalid = (["--vlm-gpus", "0"], ["--vlm-gpus", "0", "--generator-gpus", "7"],
+                   ["--vlm-gpus", "0,1", "--judge-gpus", "1", "--generator-gpus", "7"],
+                   ["--vlm-device", "0,1", "--judge-device", "1,2", "--generator-device", "7"],
+                   ["--vlm-gpus", "0", "--judge-gpus", "4", "--generator-gpus", "7", "--groups", "2"],
+                   ["--vlm-gpus", "0,0", "--judge-gpus", "4", "--generator-gpus", "7"])
+        for flags in invalid:
+            result = self.serve_dry(*flags)
+            self.assertNotEqual(result.returncode, 0, flags)
 
-
-
-
-
-
+    def test_judge_ports_cannot_collide_with_framework_ports(self):
+        result = self.serve_dry("--include-busy", "--judge-base-port", "8011")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("port collision", result.stderr)
 
     def test_missing_required_argument_is_nonzero(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

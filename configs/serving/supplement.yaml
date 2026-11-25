@@ -1,2 +1,4 @@
-vlm_gpus: [0, 1, 2, 3, 4, 5]
+# Eight A800s: one single-card model replica per entry.
+vlm_gpus: [0, 1, 2, 3]
+judge_gpus: [4, 5]
 generator_gpus: [6, 7]

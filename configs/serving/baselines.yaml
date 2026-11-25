@@ -1,5 +1,7 @@
-# Reused across baseline sessions; only the selected specialist is loaded.
-vlm_gpus: [0]
-generator_gpus: [1]
-pe_gpus: [2]
+# Eight A800s: one single-card model replica per entry.
+vlm_gpus: [0, 1, 2, 3]
+judge_gpus: [4, 5]
+generator_gpus: [6, 7]
+# Specialists co-reside with two 9B replicas; shared-GPU requests serialize.
+pe_gpus: [0, 1]
 prompt_enhancer: qwen-edit-pe

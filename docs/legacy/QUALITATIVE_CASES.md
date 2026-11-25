@@ -1,39 +1,41 @@
-# 定性 Case：四卡常驻服务、六例批量比较与单方法运行
+# 定性 Case：八卡常驻服务、六例批量比较与单方法运行
 
-代码与离线回归用例已编写，仅静态审阅，未运行脚本、测试或模型。生成器固定为 Qwen-Image-2.1；不带 case 参数时批量执行六例四方法比较，传入图片、prompt 和 method 时只执行一个方法。
+部署布局更新于 2026-11-25；本次只执行离线代码检查，不加载模型。日常单 case 推荐使用[当前 README](../../README.md)中的 `run_case.sh`，此页保留专用定性比较入口。生成器固定为 Qwen-Image-2.1；不带 case 参数时批量执行六例四方法比较，传入图片、prompt 和 method 时只执行一个方法。
 
-## 1. 在服务终端加载四个模型
+## 1. 在服务终端加载八卡服务
 
-在 EditRouter 目录、现有 editrouter 环境中执行：
+在 harnessedit 目录、现有模型服务环境中执行：
 
 ```bash
 conda activate editrouter
-bash scripts/run_qualitative_service.sh --gpus 0,1,2,3
+bash scripts/run_qualitative_service.sh --gpus 0,1,2,3,4,5,6,7
 ```
 
-GPU 顺序固定如下，也可以使用 `--gpus 4,5,6,7`：
+`--gpus` 接受八张不同的 GPU，按四份框架 VLM、两份 Judge、两份生成器的顺序分配：
 
 | GPU | 模型 | 默认端口 |
-| --- | --- | ---: |
-| 第 1 张，默认 0 | Qwen-Image-2.1，单卡常驻 | 8008 |
-| 第 2 张，默认 1 | Qwen-Image-2.1-PE-I2I 专用改写模型 | 8079 |
-| 第 3 张，默认 2 | EditThinker-8B 专用反馈模型 | 8099 |
-| 第 4 张，默认 3 | Qwen3.8-27B，供固定 PE 辅助操作使用 | 8011 |
+| --- | --- | --- |
+| 0–3 | Qwen3.5-9B，每卡一份 | 8011、8021、8031、8041 |
+| 4–5 | Qwen3.8-27B Judge，每卡一份 | 8051、8061 |
+| 6–7 | Qwen-Image-2.1，每卡一份 | 8008、8018 |
+| 与 GPU 0 共卡 | Qwen PE-I2I 专用模型 | 8079 |
+| 与 GPU 1 共卡 | EditThinker-8B 专用模型 | 8099 |
 
-每个模型只有一份副本。服务显示 `[Services] All four models are ready` 后，保留该终端，在另一个终端运行 case。实验结束或失败不会卸载模型。服务终端按 Ctrl+C 时，只关闭本次启动的四个进程。
+同卡请求串行执行，并须有足够显存驻留两个模型；没有在本次修改中实测显存。服务 Ready 后保留终端，另开终端执行 case；Ctrl+C 只关闭本次启动的服务。case 不额外调用最终 Judge，27B 服务仍按统一分配驻留。
 
-启动前检查四张卡、权重目录和端口。默认拒绝使用显存已超过 1024 MiB 的 GPU；不会接管 D/E 服务，也不会自动下载模型。定性加载器与 D/E 共享本机服务 GPU 锁，避免在同一服务器上重复分配 GPU；不同机器的锁和日志相互隔离。
+启动前检查八张卡、权重目录和端口；显存已超过 1024 MiB 的卡会被拒绝。不会接管其他服务或下载模型。定性加载器与扩展实验共用本机 GPU 服务锁，避免重复分配；不同机器的锁和日志隔离。
 
 ### 权重位置
 
-默认位置相对 EditRouter：
+默认位置相对 harnessedit：
 
 | 模型 | 默认目录 | 可选环境变量覆盖 |
 | --- | --- | --- |
 | Qwen Image | `../models/generators/Qwen-Image-2.1` | `QWEN_IMAGE_EDIT_MODEL_PATH` |
 | Qwen PE-I2I | `../models/vlms/Qwen-Image-2.1-PE-I2I` | `QWEN_EDIT_PE_MODEL_PATH` |
 | EditThinker | `../models/vlms/EditThinker-8B` | `EDITTHINKER_MODEL_PATH` |
-| Qwen3.8 | `../models/vlms/Qwen3.8-27B` | `QWEN3_VL_MODEL_PATH` |
+| 框架 Qwen3.5-9B | `../models/vlms/Qwen3.5-9B` | `QWEN3_VL_MODEL_PATH` |
+| Judge Qwen3.8-27B | `../models/vlms/Qwen3.8-27B` | `QWEN3_JUDGE_MODEL_PATH` |
 
 需要覆盖时，先在服务终端设置实际目录，再执行加载脚本：
 
@@ -41,25 +43,26 @@ GPU 顺序固定如下，也可以使用 `--gpus 4,5,6,7`：
 export QWEN_IMAGE_EDIT_MODEL_PATH=/absolute/path/Qwen-Image-2.1
 export QWEN_EDIT_PE_MODEL_PATH=/absolute/path/Qwen-Image-2.1-PE-I2I
 export EDITTHINKER_MODEL_PATH=/absolute/path/EditThinker-8B
-export QWEN3_VL_MODEL_PATH=/absolute/path/Qwen3.8-27B
-bash scripts/run_qualitative_service.sh --gpus 0,1,2,3
+export QWEN3_VL_MODEL_PATH=/absolute/path/Qwen3.5-9B
+export QWEN3_JUDGE_MODEL_PATH=/absolute/path/Qwen3.8-27B
+bash scripts/run_qualitative_service.sh --gpus 0,1,2,3,4,5,6,7
 ```
 
-其余生成、改写与反馈参数沿用 `configs/generators.yaml`、`configs/default.yaml` 和 `configs/external_baselines.yaml`。修改模型身份或权重后应重新启动服务。
+其余生成、改写与反馈参数沿用 `configs/runtime/generators.yaml`、`configs/runtime/default.yaml` 和 `configs/runtime/external_baselines.yaml`。修改模型身份或权重后应重新启动服务。
 
 端口冲突时可单独指定：
 
 ```bash
-bash scripts/run_qualitative_service.sh --gpus 0,1,2,3 \
+bash scripts/run_qualitative_service.sh --gpus 0,1,2,3,4,5,6,7 \
   --generator-port 18008 --qwenpe-port 18079 \
-  --editthinker-port 18099 --vlm-port 18011
+  --editthinker-port 18099 --vlm-port 18011 --judge-port 18051
 ```
 
-客户端自动读取当前机器定性服务清单，无需手动同步端口。四个模型在当前 Python 环境中运行，解释器可通过 `PYTHON_BIN` 指定。
+客户端自动读取当前机器定性服务清单，无需手动同步端口。所有模型在当前 Python 环境中运行，解释器可通过 `PYTHON_BIN` 指定。
 
 ## 2. 一键运行 cases 中的六个案例
 
-服务终端显示四个模型 Ready 后，在另一个终端进入 EditRouter，执行：
+服务终端显示 Ready 后，在另一个终端进入 harnessedit，执行：
 
 ```bash
 conda activate editrouter
@@ -270,12 +273,13 @@ data/qualitative/<case-name>/<method>/<unique-run>/
 服务启动时打印日志目录，每个模型独立保存日志与 PID：
 
 ```text
-data/qualitative_services/<machine>/<session>/
-  generator.log
-  qwenpei2i.log
-  editthinker.log
-  vlm.log
+outputs/services/qualitative/<machine>/<session>/
+  vlm_0.log ... vlm_3.log
+  judge_4.log ... judge_5.log
+  generator_6.log ... generator_7.log
+  prompt_enhancer_8.log
+  prompt_enhancer_9.log
   pool.json
 ```
 
-本机活动指针为 `data/qualitative_services/<machine>/active.json`。服务未 Ready 时不发布可用指针。需要显式绑定会话时，给运行脚本添加 `--service-manifest /absolute/path/pool.json`。定性入口不会受终端残留的 D/E 服务组和端点环境变量影响。
+本机活动指针为 `outputs/services/qualitative/<machine>/active.json`。服务未 Ready 时不发布可用指针。需要显式绑定会话时，给运行脚本添加 `--service-manifest /absolute/path/pool.json`。定性入口不会受终端残留的 D/E 服务组和端点环境变量影响。

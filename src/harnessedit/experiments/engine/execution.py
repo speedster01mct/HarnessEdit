@@ -33,7 +33,7 @@ def judge_state(row: dict) -> str:
 
 
 def judge_backend(base, group, settings):
-    """Use the framework VLM pool with independent scoring parameters."""
+    """Use the dedicated scoring pool for benchmark and warm-up judgments."""
     values = with_service_group(base, group).default["evaluator"]
     spec = ChatBackendSpec("benchmark_judge", values["base_url"], values["model"],
                            api_key_env=values.get("api_key_env", ""),
@@ -47,7 +47,7 @@ def judge_backend(base, group, settings):
 def judge_settings(settings, base, data_identity, split=None):
     """Build the scoring identity, independent of endpoints and test subsets."""
     values = dict(settings["judge"])
-    values["model"] = base.default["mllm"]["model"]
+    values["model"] = base.default["evaluator"]["model"]
     values["checkpoint_id"] = values["model"]
     values["evaluation_environment"] = {"dataset": data_identity["dataset_sha256"]}
     if split and split["protocol"] == "stratified_holdout":

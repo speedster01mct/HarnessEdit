@@ -8,6 +8,8 @@
 
 先启动所选生成器的普通服务并保持终端运行：
 
+统一八卡分配为 GPU 0–3：四份 Qwen3.5-9B；GPU 4–5：两份 Qwen3.8-27B Judge；GPU 6–7：两份生成器。`build`、`collect`、`distill`、`dev` 均沿用此服务配置，不为阶段切换更换主模型或 GPU 划分。`distill` 只调用 9B，不会执行生成或评分；另外两类服务可以保持驻留。
+
 ```bash
 bash scripts/serve.sh --generator qwen_image2.1
 ```
@@ -35,6 +37,10 @@ bash scripts/run_warmup.sh \
 ```
 
 所有阶段复用同一份冻结数据和生成器身份。默认配置会对覆盖任务尝试多个 workflow，保存真实输出和有效 Judge 结果；不会把无效评分补成质量证据。
+
+任务分析、PE、内部 Verify 和 Principle 蒸馏调用 Qwen3.5-9B；原子评分规则编译、Train / Dev 评分和质量反馈调用独立 Qwen3.8-27B。Case 与 Principle 的职责不变。模型默认目录与独立路径覆盖见 [README](../README.md#启动服务)。
+
+本次更换了框架 VLM，旧 27B 框架的工作区不应直接恢复为新配置。请新建工作区重新采集与提炼，再训练对应的 MLP；保留已有只读历史资产及其真实身份。
 
 显式恢复工作区时可以省略生成器，脚本从工作区恢复；若同时指定了不同的生成器，会在执行前报错。
 

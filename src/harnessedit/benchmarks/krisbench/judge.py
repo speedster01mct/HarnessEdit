@@ -1,4 +1,4 @@
-"""Official five image-role protocols scored by each worker's shared VLM."""
+"""Official five image-role protocols scored by the dedicated Judge pool."""
 from __future__ import annotations
 
 import json

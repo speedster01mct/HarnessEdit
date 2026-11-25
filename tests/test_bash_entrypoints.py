@@ -203,6 +203,9 @@ def test_baseline_auto_switches_only_selected_specialists(tmp_path):
     sessions, executed = [], []
     @contextmanager
     def running(generator, root, options):
+        assert options['vlm_gpus'] == [0, 1, 2, 3]
+        assert options['judge_gpus'] == [4, 5]
+        assert options['generator_gpus'] == [6, 7]
         sessions.append(options["serve_args"][1])
         yield
     def execute(config, root, generator, *, methods=None, dry_run=False):

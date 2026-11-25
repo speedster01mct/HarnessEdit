@@ -1,5 +1,7 @@
 # Direct 与 EditThinker 评测
 
+> 部署更新（2026-11-25）：下文四卡 / 六 VLM 的分配与共用 Judge 描述为历史记录。当前统一使用 4×Qwen3.5-9B、2×Qwen3.8-27B Judge、2×Generator，见[当前 README](../../README.md#启动服务)；定性服务传入八个 GPU，见[更新后的定性指南](QUALITATIVE_CASES.md)。
+
 使用官方通用 [EditThinker-8B](https://huggingface.co/appletea2333/EditThinker-8B) 权重和 [官方推理流程](https://github.com/appletea233/EditThinker/tree/master/inference)。支持 RISEBench、KRISBench、ImgEdit Basic、GEdit-Bench EN，以及现有三个 Generator。**只跑 Direct 和 EditThinker，无须 Warm-up、Router checkpoint 或 Memory。**
 
 ## 1. 下载
