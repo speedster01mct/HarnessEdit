@@ -1,5 +1,6 @@
 """Independent model pools, request leases and owned Linux service processes."""
 from __future__ import annotations
+from harnessedit.common.generators import generator_id as canonical_generator
 
 import argparse
 import fcntl
@@ -67,7 +68,7 @@ def model_lease(base_url: str, *, generator: str | None = None):
         matching = next((item for item in entries if item["base_url"].rstrip("/") == base_url), None)
         if matching is not None:
             candidates = [item["base_url"].rstrip("/") for item in entries
-                          if (role != "generator" or not generator or item.get("generator_id", generator) == generator)
+                          if (role != "generator" or not generator or canonical_generator(item.get("generator_id", generator)) == canonical_generator(generator))
                           and (role != "prompt_enhancer" or (item["model"], item["method"]) == (matching["model"], matching["method"]))]
             if not candidates:
                 raise ValueError(f"service pool has no replicas for generator {generator}")
@@ -306,7 +307,7 @@ def check_services(groups: list[int], *, vlm_model: str | None = None,
     opener = build_opener(ProxyHandler({}))
     failures = []
     pool = load_pool() or {}
-    if generator_id and pool.get("generator_id", generator_id) != generator_id:
+    if generator_id and canonical_generator(pool.get("generator_id", generator_id)) != canonical_generator(generator_id):
         raise ValueError(f"service pool serves {pool['generator_id']}, selected {generator_id}")
     targets = ([(f"{role} {index}", item["base_url"]) for role in ("vlm", "generator")
                 for index, item in enumerate(pool[role])] if "vlm" in pool else

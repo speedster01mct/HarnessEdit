@@ -80,7 +80,7 @@ class GroupJudgeTests(unittest.TestCase):
         base = load_project_config(ROOT / "configs")
         with patch("harnessedit.serving.health.check_model_services") as health:
             check_trial_services(base, [2, 3], judge_model="Qwen3.8-27B")
-            health.assert_called_once_with([2, 3], vlm_model="Qwen3.8-27B", generator_model="Qwen-Image-2.1", generator_id="qwen_image_edit_local")
+            health.assert_called_once_with([2, 3], vlm_model="Qwen3.8-27B", generator_model="Qwen-Image-2.1", generator_id="qwen_image2.1")
             with self.assertRaisesRegex(ValueError, "Judge must use the worker VLM"):
                 check_trial_services(base, [2], judge_model="old-judge")
 
@@ -130,7 +130,7 @@ class GroupJudgeTests(unittest.TestCase):
         with patch("harnessedit.serving.pool.build_opener") as opener:
             opener.return_value.open.side_effect = opened
             with self.assertRaisesRegex(RuntimeError, "group 0 VLM.*expected 'Qwen3.8-27B'"):
-                check_services([0], vlm_model="Qwen3.8-27B", generator_model="Qwen-Image-2.1", generator_id="qwen_image_edit_local")
+                check_services([0], vlm_model="Qwen3.8-27B", generator_model="Qwen-Image-2.1", generator_id="qwen_image2.1")
             self.assertEqual(opener.return_value.open.call_count, 2)
 
     def test_health_check_rejects_an_old_or_unidentified_generator_before_trials(self):
@@ -140,7 +140,7 @@ class GroupJudgeTests(unittest.TestCase):
             with self.subTest(health=health), patch("harnessedit.serving.pool.build_opener") as opener:
                 opener.return_value.open.side_effect = lambda *args, **kwargs: Response(json.dumps(health).encode())
                 with self.assertRaisesRegex(RuntimeError, "group 0 Generator.*expected 'Qwen-Image-2.1'"):
-                    check_services([0], generator_model="Qwen-Image-2.1", generator_id="qwen_image_edit_local")
+                    check_services([0], generator_model="Qwen-Image-2.1", generator_id="qwen_image2.1")
 
     def test_health_check_accepts_official_model_ids_and_directory_names(self):
         class Response(io.BytesIO):
@@ -150,7 +150,7 @@ class GroupJudgeTests(unittest.TestCase):
             return Response(json.dumps({"model": f"Qwen/{model}"}).encode())
         with patch("harnessedit.serving.pool.build_opener") as opener:
             opener.return_value.open.side_effect = opened
-            check_services([0], vlm_model="Qwen3.8-27B", generator_model="Qwen-Image-2.1", generator_id="qwen_image_edit_local")
+            check_services([0], vlm_model="Qwen3.8-27B", generator_model="Qwen-Image-2.1", generator_id="qwen_image2.1")
 
     def test_group_judge_follows_custom_vlm_url_without_environment_overrides(self):
         from harnessedit.config import _set_service_endpoints

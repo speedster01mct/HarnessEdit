@@ -119,7 +119,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--warmup-root", default="../edit_benchmarks/warm_up")
     parser.add_argument("--source-history")
-    parser.add_argument("--generator", default="qwen_image_edit_local")
+    parser.add_argument("--generator", default="qwen_image2.1")
     parser.add_argument("--config-dir", default="configs")
     parser.add_argument("--output", default="data/calibration/routing.json")
     parser.add_argument("--replay", action="store_true")

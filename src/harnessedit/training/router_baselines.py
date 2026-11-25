@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from harnessedit.common.generators import generator_id
 from harnessedit.config import load_mapping, load_project_config, signature_protocol, with_router
 from harnessedit.common.identity import method_configuration
 from harnessedit.common.paths import (
@@ -262,8 +263,9 @@ def train(*, settings_path="configs/training/router.yaml", root=None, config_dir
     exported = (project_path(observations) if observations else Path(export(settings_path=settings_path, root=root,
         config_dir=config_dir, generator=generator, source_history=source_history, source_snapshot=source_snapshot)["observations"]))
     source = read_json(exported / "manifest.json")
+    source["source_generator"] = {**source["source_generator"], "id": generator_id(source["source_generator"]["id"])}
     splits, data = dataset.load_dataset(root)
-    if source["dataset"] != data or source["source_generator"]["id"] != base.default["generator"]["name"]:
+    if source["dataset"] != data or generator_id(source["source_generator"]["id"]) != base.default["generator"]["name"]:
         raise ValueError("observations belong to a different dataset/source Generator")
     table = (exported / "observations.jsonl").read_bytes()
     if digest(table) != source["observations_sha256"]:

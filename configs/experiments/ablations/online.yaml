@@ -1,7 +1,7 @@
 benchmarks:
 - risebench
 generators:
-- qwen_image_edit_local
+- qwen_image2.1
 - flux2_klein_9b
 seed: 0
 service_groups: auto

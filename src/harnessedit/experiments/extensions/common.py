@@ -259,7 +259,7 @@ def timing_reference(root, generator, config, *, progress=None):
     defaults = {'GroundTarget': 5., 'Reason': 5., 'Constrain': 5., 'SearchEvidence': 20.,
                 'ConstructStructure': 10., 'AssembleInput': 2., 'Verify': 5., 'RouteGuidance': 2.}
     generation = options.get('generator_seconds', {}).get(generator,
-        {'qwen_image_edit_local': 20., 'flux2_klein_9b': 5.}.get(generator))
+        {'qwen_image2.1': 20., 'flux2_klein_9b': 5.}.get(generator))
     defaults.update(Direct=generation, GenerateImage=generation)
     defaults.update(options.get('stage_seconds', {}))
     if any(measured_seconds(value) is None for value in defaults.values()):

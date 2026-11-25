@@ -11,9 +11,9 @@ usage() {
 Usage: bash scripts/serve.sh [options]
 
 Independent pools (default):
-  --generator ID              qwen_image_edit_local (default), flux2_klein_9b, bagel_7b_mot
+  --generator ID              qwen_image2.1 (default), flux2_klein_9b, bagel_7b_mot
   --generator-env NAME        Optional conda environment for Generator processes
-  --prompt-enhancer ID        qwen-edit-pe or editthinker; eight free GPUs yield 2 specialist + 1 Generator + 5 Qwen Judges.
+  --prompt-enhancer ID        qwen-edit-pe, editthinker or hunyuan-promptenhancer-edit; eight free GPUs yield 2 specialist + 1 Generator + 5 Qwen Judges.
   --pe-gpus DEVICES           Explicit prompt-enhancer GPUs; also specify --vlm-gpus and --generator-gpus.
   --pe-base-port PORT         First prompt-enhancer port (8079).
   --external-settings PATH    Prompt-enhancer config (configs/runtime/external_baselines.yaml).
@@ -237,7 +237,7 @@ while (($#)); do
 done
 
 [[ "$groups_arg" == "auto" ]] || die "--groups accepts auto; use --vlm-gpus and --generator-gpus for explicit pools"
-[[ -z "$pe_method" || "$pe_method" == "qwen-edit-pe" || "$pe_method" == "editthinker" ]] || die "--prompt-enhancer supports qwen-edit-pe or editthinker"
+[[ -z "$pe_method" || "$pe_method" == "qwen-edit-pe" || "$pe_method" == "editthinker" || "$pe_method" == "hunyuan-promptenhancer-edit" ]] || die "--prompt-enhancer supports qwen-edit-pe, editthinker or hunyuan-promptenhancer-edit"
 [[ -z "$pe_gpus_arg" || -n "$pe_method" ]] || die "--pe-gpus requires --prompt-enhancer"
 [[ "$max_used_memory_mib" =~ ^[0-9]+$ ]] || die "--max-used-memory-mib must be a non-negative integer"
 validate_port "--vlm-base-port" "$vlm_base_port"
@@ -404,7 +404,7 @@ generator_description="$("$python_bin" "${generator_description_args[@]}")"
 mapfile -t generator_settings <<<"$generator_description"
 generator_id="${generator_settings[2]}"
 generator_model_path="${generator_settings[0]}"
-if [[ "$generator_id" == "qwen_image_edit_local" && -n "${QWEN_IMAGE_EDIT_MODEL_PATH:-}" ]]; then
+if [[ "$generator_id" == "qwen_image2.1" && -n "${QWEN_IMAGE_EDIT_MODEL_PATH:-}" ]]; then
   generator_model_path="$QWEN_IMAGE_EDIT_MODEL_PATH"
 fi
 printf 'Generator: %s (%s) weights=%s\n' "$generator_id" "${generator_settings[1]}" "$generator_model_path"

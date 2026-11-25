@@ -7,5 +7,5 @@ paths:
 #   mllm:
 #     base_url: http://127.0.0.1:8011/v1
 # generators:
-#   qwen_image_edit_local:
+#   qwen_image2.1:
 #     model_path: /absolute/path/to/Qwen-Image-2.1

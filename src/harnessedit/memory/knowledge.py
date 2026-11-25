@@ -50,7 +50,7 @@ class MemorySnapshot:
         return freeze({"records": records, "descriptions": descriptions, "cases": cases, "rules": rules})
 
 
-def active_knowledge(root: Path, generator="qwen_image_edit_local") -> Path:
+def active_knowledge(root: Path, generator="qwen_image2.1") -> Path:
     from harnessedit.memory.layout import active_pointer
     pointer = read_json(active_pointer(root, "knowledge_active.json", generator))
     path = inside(root, pointer["snapshot"])

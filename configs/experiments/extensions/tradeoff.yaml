@@ -10,7 +10,7 @@ services:
   preset: configs/serving/supplement.yaml
 parallelism:
   max_in_flight: 12
-generators: [qwen_image_edit_local, flux2_klein_9b]
+generators: [qwen_image2.1, flux2_klein_9b]
 benchmarks: [risebench, geditbench]
 effective_lambdas: [0, 0.01125, 0.0225, 0.045, 0.09]
 reference_lambda: 0.0225
@@ -23,6 +23,6 @@ timing:
   fallback:
     enabled: true
     stage_seconds: {SearchEvidence: 20.0, ConstructStructure: 10.0}
-    generator_seconds: {qwen_image_edit_local: 20.0, flux2_klein_9b: 5.0}
+    generator_seconds: {qwen_image2.1: 20.0, flux2_klein_9b: 5.0}
   # Existing measured timings are preferred; missing stages use explicit estimates. No Train trials.
   references: {}

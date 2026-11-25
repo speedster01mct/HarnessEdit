@@ -19,7 +19,7 @@ from harnessedit.common.paths import atomic_json, project_path, project_root, re
 from harnessedit.serving.paths import gpu_lease_path, machine_key
 from harnessedit.serving.pool import file_lease, load_pool, stop_service_groups
 
-GENERATOR = 'qwen_image_edit_local'
+GENERATOR = 'qwen_image2.1'
 SERVICE_ROOT = project_root() / 'outputs/services/qualitative'
 ENDPOINT_ENV = ('EDITROUTER_SERVICE_GROUP', 'EDITROUTER_VLM_BASE_URL', 'EDITROUTER_GENERATOR_BASE_URL',
                 'EDITROUTER_SERVICE_HOST', 'EDITROUTER_VLM_BASE_PORT', 'EDITROUTER_GENERATOR_BASE_PORT',

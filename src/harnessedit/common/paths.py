@@ -63,8 +63,8 @@ def inside(root: Path, value: str | Path) -> Path:
 
 def output_path(value: str | Path) -> Path:
     path = project_path(value)
-    if path == project_root() or not path.is_relative_to(project_root()):
-        raise ValueError("experiment outputs must be below the EditRouter project root")
+    if path == project_root() or path == Path(path.anchor):
+        raise ValueError("choose a dedicated experiment output directory")
     return path
 
 

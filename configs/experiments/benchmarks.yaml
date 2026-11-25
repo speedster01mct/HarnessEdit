@@ -1,0 +1,10 @@
+benchmarks: [risebench, krisbench, imgedit, geditbench]
+generators: [qwen_image2.1, flux2_klein_9b]
+seed: 0
+benchmarks_root: ../edit_benchmarks
+service_groups: auto
+resume: true
+memory:
+  warmup_root: ../edit_benchmarks/warm_up
+  snapshots: {}
+router_checkpoints: {}

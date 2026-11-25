@@ -40,6 +40,7 @@ from harnessedit.experiments.modes import (
     routing_objective,
     method_label,
 )
+from harnessedit.common.generators import generator_id
 
 
 def run_experiment(*, mode, benchmark="risebench", workflow="", config_dir="configs",
@@ -52,8 +53,10 @@ def run_experiment(*, mode, benchmark="risebench", workflow="", config_dir="conf
                    study_options=None, validated_data=None, progress=None, run_config=None):
     objective = objective or routing_objective(mode)
     mode = canonical_mode(mode)
-    if mode not in (*MODES, *EXTERNAL_METHODS, "fixed") or (mode == "fixed" and workflow not in WORKFLOW_NAMES) or (mode != "fixed" and workflow):
-        raise ValueError("fixed mode requires a registered Workflow; other modes do not accept --workflow")
+    if (mode not in (*MODES, *EXTERNAL_METHODS, "fixed") or
+            (mode == "fixed" and not workflow) or (workflow and workflow not in WORKFLOW_NAMES) or
+            (workflow and mode not in {"fixed", "cold-frozen", "warm-frozen", "warm-online"})):
+        raise ValueError("fixed workflows require a Harness mode and a registered workflow")
     dataset, judge_class, prompt_module, _, _ = adapter(benchmark)
     settings = settings_override or load_mapping(project_path(settings_path) if settings_path else project_root() / "configs/benchmarks" / f"{benchmark}.yaml")
     label_name = {"risebench": "RISEBench", "krisbench": "KRISBench", "imgedit": "ImgEdit-Bench", "geditbench": "GEdit-Bench-EN"}[benchmark]
@@ -95,7 +98,7 @@ def run_experiment(*, mode, benchmark="risebench", workflow="", config_dir="conf
             raise ValueError("MLP Train/Dev inputs overlap benchmark test inputs")
         source = router_metadata["source_generator"]
         selected_generator = base.default["generator"]["name"]
-        if source["id"] == selected_generator and source["model"] != base.generators[selected_generator]["model"]:
+        if generator_id(source["id"]) == selected_generator and source["model"] != base.generators[selected_generator]["model"]:
             raise ValueError("Local MLP checkpoint belongs to a different Generator model")
     prompts, prompt_digest = prompt_module.load_prompts(inside(benchmark_root, settings["benchmark"].get("prompts", "utils.py")))
     seeds = list([0] if seeds is None else seeds)

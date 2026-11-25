@@ -29,7 +29,7 @@ from tests.helpers import ROOT, image_bytes
 
 class GeneratorSelectionTests(unittest.TestCase):
     def test_all_registered_models_select_one_runtime_generator(self):
-        for name in ("qwen_image_edit_local", "flux2_klein_9b", "bagel_7b_mot"):
+        for name in ("qwen_image2.1", "flux2_klein_9b", "bagel_7b_mot"):
             config = load_project_config(ROOT / "configs", generator=name)
             spec = validate_fixed_generator(build_generator_registry(config.generators), name,
                                             build_workflow_registry(config.workflows))
@@ -41,9 +41,9 @@ class GeneratorSelectionTests(unittest.TestCase):
         expected = digest(method_configuration(config))
         generators = copy.deepcopy(config.generators)
         generators["flux2_klein_9b"]["default_params"]["steps"] = 999
-        generators["qwen_image_edit_local"]["model_path"] = "../another-machine/weights"
+        generators["qwen_image2.1"]["model_path"] = "../another-machine/weights"
         self.assertEqual(digest(method_configuration(replace(config, generators=generators))), expected)
-        generators["qwen_image_edit_local"]["default_params"]["steps"] = 2
+        generators["qwen_image2.1"]["default_params"]["steps"] = 2
         self.assertNotEqual(digest(method_configuration(replace(config, generators=generators))), expected)
 
 
@@ -51,7 +51,7 @@ class GeneratorSelectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             atomic_json(root / "memory/knowledge_active.json", {"snapshot": "source"})
-            self.assertEqual(active_pointer(root, "knowledge_active.json", "qwen_image_edit_local"), root / "memory/knowledge_active.json")
+            self.assertEqual(active_pointer(root, "knowledge_active.json", "qwen_image2.1"), root / "memory/knowledge_active.json")
             self.assertFalse(active_pointer(root, "knowledge_active.json", "bagel_7b_mot").exists())
 
 

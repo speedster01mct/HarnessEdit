@@ -4,6 +4,15 @@
 
 清理说明：下文保留历史代码验证记录。用户随后要求清除实验结果，`archive/` 与 `outputs/smoke/` 已删除；代码、配置、测试及两处案例输入均通过内容哈希核对，未发生改动。
 
+## Bash 入口与使用文档整理
+
+- 完整回归：**637 passed**，224.20 秒；25 项警告。最后的脚本帮助调整与 Router 专项 **34 passed**，包含后补的帮助接口用例。
+- 新增入口覆盖：四库 × 七设置默认矩阵、多 benchmark / mode / generator、baseline 自动加入 Direct、专用模型切换、单 case 固定 workflow、固定 Warm 对照的 Memory 读取、冻结数据只读工作区、实际离线蒸馏发布、MLP checkpoint 指针及生成器恢复校验。
+- `pyflakes` 与 Shell 语法检查通过。脚本从项目目录外也可读取默认配置；case、warm-up 与 baseline 的 dry-run 已核对，不启动模型。
+- 默认全量预检正确展开 28 组；当前未发现已发布 M0 和 MLP checkpoint，明确返回 `missing_prerequisites`、`model_calls: 0`，没有静默减少设置或启动训练。
+- wheel 包含新入口及服务 / 实验配置；在源码目录外验证了旧 Qwen 名称映射、打包配置与 case 预览。
+- 四份主使用文档为根 README、`docs/BASELINES.md`、`docs/EXPERIMENTS.md`、`docs/WARMUP.md`；原 `EditRouter/` 与 cases 未修改。没有执行真实模型服务、正式 warm-up、正式 MLP 训练或 benchmark。
+
 ## 0.2：论文审计优化
 
 - 完整回归：**617 passed**，215.77 秒；保留 24 项既有依赖警告。随后增加两项专项测试，当前 `test_method_optimization.py` **24 passed**（其中 22 项已包含在全量回归中），当前共 619 项用例均已验证。

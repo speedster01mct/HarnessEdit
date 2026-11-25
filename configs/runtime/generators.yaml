@@ -1,5 +1,5 @@
 # Each runtime selects one generator. paths are relative to EditRouter/.
-qwen_image_edit_local:
+qwen_image2.1:
   enabled: true
   supports_multi_image: true
   provider: qwen_image_edit

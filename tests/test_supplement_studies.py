@@ -152,21 +152,21 @@ class StudyTests(unittest.TestCase):
     def test_deployment_is_self_contained_and_rejects_audit_overlap(self):
         folder = self.memory()
         exported = export_deployment_snapshot(folder / 'snapshot.json', folder, self.root / 'export',
-            generator='qwen_image_edit_local', metadata={'stage': 1})
+            generator='qwen_image2.1', metadata={'stage': 1})
         original = {p.name: p.read_bytes() for p in folder.iterdir()}
         for p in folder.iterdir():
             p.unlink()
-        rows, identity = load_deployment_snapshot(exported.parent, generator='qwen_image_edit_local')
+        rows, identity = load_deployment_snapshot(exported.parent, generator='qwen_image2.1')
         self.assertEqual(len(rows), 2)
         self.assertEqual(identity['source'], 'deployment')
         with self.assertRaisesRegex(ValueError, 'overlaps'):
-            load_deployment_snapshot(exported.parent, generator='qwen_image_edit_local',
+            load_deployment_snapshot(exported.parent, generator='qwen_image2.1',
                                      forbidden_samples=[sample('audit', rows[0]['input_hashes'])])
         with self.assertRaisesRegex(ValueError, 'generator'):
             load_deployment_snapshot(exported.parent, generator='flux2_klein_9b')
         (exported.parent / 'trajectories.jsonl').write_text('')
         with self.assertRaisesRegex(ValueError, 'changed'):
-            load_deployment_snapshot(exported.parent, generator='qwen_image_edit_local')
+            load_deployment_snapshot(exported.parent, generator='qwen_image2.1')
 
     def test_frozen_latency_observations_never_write(self):
         model = LatencyModel({'latency': {'observe': False, 'directory': str(self.root / 'timing')}})
@@ -187,7 +187,7 @@ class StudyTests(unittest.TestCase):
         settings = {'experiment': {}}
         with patch('harnessedit.experiments.engine.runner.run_experiment', return_value={'status': 'completed'}) as run:
             for weight in (0, .0225):
-                study.job(generator='qwen_image_edit_local', benchmark='risebench', samples=[sample('a')],
+                study.job(generator='qwen_image2.1', benchmark='risebench', samples=[sample('a')],
                     settings=settings, label='same-name', reference={'stages': {}}, memory=memory, effective_lambda=weight)
             self.assertEqual(len(study.jobs), 2)
             self.assertEqual(run.call_args.kwargs['study_options'].effective_lambda, .0225)
@@ -196,7 +196,7 @@ class StudyTests(unittest.TestCase):
             self.assertTrue(run.call_args.kwargs['study_options'].flush_principles)
             run.return_value = {'status': 'completed_with_errors'}
             with self.assertRaisesRegex(RuntimeError, 'unresolved'):
-                study.job(generator='qwen_image_edit_local', benchmark='risebench', samples=[sample('a')],
+                study.job(generator='qwen_image2.1', benchmark='risebench', samples=[sample('a')],
                     settings=settings, label='failure', reference={'stages': {}}, memory=memory)
         self.assertIn('failed', {j['status'] for j in read_json(self.root / 'plan.json').values()})
 
@@ -221,7 +221,7 @@ class StudyTests(unittest.TestCase):
     def test_export_failure_keeps_stage_incomplete_in_plan(self):
         config = load_mapping(ROOT / 'configs/experiments/extensions/continual.yaml')
         memory = self.memory() / 'snapshot.json'
-        generator = 'qwen_image_edit_local'
+        generator = 'qwen_image2.1'
         study = Study(self.root, config, {generator: {'path': str(memory), 'sha256': digest(memory.read_bytes())}}, {})
         with patch('harnessedit.experiments.engine.runner.run_experiment', return_value={'status': 'completed'}):
             folder = study.job(generator=generator, benchmark='risebench', samples=[sample('s')],
@@ -236,7 +236,7 @@ class StudyTests(unittest.TestCase):
 
     def write_job(self, label, quality, seconds, metadata=None, weight=.0225, mode='warm-online'):
         folder = self.root / 'runs' / label
-        generator = 'qwen_image_edit_local'
+        generator = 'qwen_image2.1'
         atomic_json(folder / 'manifest.json', {'samples': [{'sample_id': 's', 'category': 'reason'}],
             'evaluation_context_id': 'ctx', 'generator_id': generator, 'benchmark': 'risebench', 'mode': mode,
             'generator': {'model': 'Qwen-Image-2.1', 'revision': 'test', 'default_params': {'seed': 0}},
@@ -269,7 +269,7 @@ class StudyTests(unittest.TestCase):
         reference = self.write_job('lambda-0.0225', 0, 10, {'part': 'tradeoff'})
         improved = self.write_job('lambda-0', 1, 25, {'part': 'tradeoff'}, weight=0)
         config = load_mapping(ROOT / 'configs/experiments/extensions/tradeoff.yaml')
-        config.update(generators=['qwen_image_edit_local'], benchmarks=['risebench'], effective_lambdas=[0, .0225])
+        config.update(generators=['qwen_image2.1'], benchmarks=['risebench'], effective_lambdas=[0, .0225])
         atomic_json(self.root / 'manifest.json', {'schema_version': 2, 'config': config})
         atomic_json(self.root / 'plan.json', {'a': reference, 'b': improved})
         with patch('harnessedit.reporting.studies.plot'):
@@ -315,10 +315,10 @@ class StudyTests(unittest.TestCase):
         source = self.root / old['experiment']
         before = {str(path): path.read_bytes() for path in source.rglob('*') if path.is_file()}
         config = load_mapping(ROOT / 'configs/experiments/extensions/continual.yaml')
-        config.update(generators=['qwen_image_edit_local'], continual={'sequence': ['risebench']},
-            historical_results={'qwen_image_edit_local': {'risebench': {'warm-online': str(source)}}})
+        config.update(generators=['qwen_image2.1'], continual={'sequence': ['risebench']},
+            historical_results={'qwen_image2.1': {'risebench': {'warm-online': str(source)}}})
         atomic_json(self.root / 'manifest.json', {'schema_version': 2, 'config': config,
-                    'bindings': {'qwen_image_edit_local': {'sha256': 'm0-id'}}})
+                    'bindings': {'qwen_image2.1': {'sha256': 'm0-id'}}})
         atomic_json(self.root / 'plan.json', {'online': online})
         with patch('harnessedit.reporting.studies.plot'), \
              patch('harnessedit.experiments.engine.runner.run_experiment', side_effect=AssertionError('read only')):
@@ -342,7 +342,7 @@ class StudyTests(unittest.TestCase):
         from harnessedit.experiments.extensions.common import validate_config
         config = load_mapping(ROOT / 'configs/experiments/extensions/continual.yaml')
         validate_config(config)
-        self.assertEqual(config['generators'], ['qwen_image_edit_local', 'flux2_klein_9b'])
+        self.assertEqual(config['generators'], ['qwen_image2.1', 'flux2_klein_9b'])
         self.assertNotIn('transfer', config)
         invalid = copy.deepcopy(config)
         invalid['continual']['order_seeds'] = [0, 1, 2]
@@ -390,10 +390,10 @@ class StudyTests(unittest.TestCase):
         from harnessedit.serving.paths import service_session
         settings = {'root': str(self.root / 'shared_services'), 'run_name': 'D'}
         with patch('harnessedit.serving.paths.machine_key', return_value='machine-A'):
-            first = service_session(self.root / 'D', 'qwen_image_edit_local', settings)
-            resumed = service_session(self.root / 'D', 'qwen_image_edit_local', settings)
+            first = service_session(self.root / 'D', 'qwen_image2.1', settings)
+            resumed = service_session(self.root / 'D', 'qwen_image2.1', settings)
         with patch('harnessedit.serving.paths.machine_key', return_value='machine-B'):
-            other = service_session(self.root / 'E', 'qwen_image_edit_local', {**settings, 'run_name': 'E'})
+            other = service_session(self.root / 'E', 'qwen_image2.1', {**settings, 'run_name': 'E'})
         self.assertEqual(len({first.folder, resumed.folder, other.folder}), 3)
         self.assertIn('machine-A', first.folder.parts)
         self.assertIn('machine-B', other.folder.parts)
@@ -428,13 +428,13 @@ class StudyTests(unittest.TestCase):
              patch('harnessedit.training.dataset.load_dataset', side_effect=AssertionError('No Train trials')):
             model.return_value.table.return_value = measured
             model.return_value.path = self.root / 'local.json'
-            reference = timing_reference(self.root, 'qwen_image_edit_local', config)
+            reference = timing_reference(self.root, 'qwen_image2.1', config)
         self.assertEqual(reference_seconds(reference)['Direct'], 20.)
         self.assertEqual(reference_seconds(reference)['SearchEvidence'], 20.)
         self.assertNotIn('SearchEvidence', reference['stages'])
         self.assertEqual(measured, {'stages': {'Direct': {'total': 60., 'count': 3}}})
-        self.assertFalse((self.root / 'calibration/qwen_image_edit_local/train_trials').exists())
-        self.assertEqual(timing_reference(self.root, 'qwen_image_edit_local', config), reference)
+        self.assertFalse((self.root / 'calibration/qwen_image2.1/train_trials').exists())
+        self.assertEqual(timing_reference(self.root, 'qwen_image2.1', config), reference)
 
     def test_estimates_change_routing_penalty_without_becoming_measurements(self):
         from harnessedit.router.latency import missing_stages

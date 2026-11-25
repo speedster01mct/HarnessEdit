@@ -28,6 +28,7 @@ from harnessedit.common.paths import (
 from harnessedit.training.publication import resolve_snapshot, SnapshotUnavailable
 from harnessedit.serving.pool import file_lease
 from harnessedit.baselines import METHODS as EXTERNAL_METHODS, configure as with_external_baseline
+from harnessedit.common.generators import generator_id
 
 
 def methods_for(settings, study):
@@ -75,7 +76,7 @@ def report_study(root, *, study, generator, benchmarks, figures=True):
     plan = read_json(plan_path)
     reports = {}
     for benchmark in benchmarks:
-        sources = {job["method"]: project_path(job["experiment"]) for job in plan["jobs"].values()
+        sources = {job["method"] + ("--" + job["workflow"] if job.get("workflow", "auto") != "auto" else ""): project_path(job["experiment"]) for job in plan["jobs"].values()
                    if job["benchmark"] == benchmark and job["generator"] == generator
                    and job.get("experiment") and (project_path(job["experiment"]) / "manifest.json").is_file()}
         if not sources:
@@ -115,9 +116,14 @@ def run(*, generator=None, benchmarks=None, study="framework", settings_path="co
         source_snapshot=None, local_snapshot=None, service_groups=None, seed=None,
         benchmarks_override=None, single_pass=False, dry_run=False, report_only=False,
         router_checkpoint=None, router_settings="configs/training/router.yaml", objective=None, selection_only=False,
-        external_settings=None, memory_variant=None, settings_override=None):
+        external_settings=None, memory_variant=None, settings_override=None, workflow="auto", readable_paths=False):
     from harnessedit.experiments.engine.runner import run_experiment
     options = copy.deepcopy(settings_override) if settings_override is not None else load_mapping(project_path(settings_path))
+    options["generators"] = [generator_id(v) for v in options["generators"]]
+    generator = generator_id(generator) if generator else None
+    from harnessedit.registries import WORKFLOW_NAMES
+    if workflow != "auto" and workflow not in WORKFLOW_NAMES:
+        raise ValueError("unknown fixed workflow: " + workflow)
     if report_only:
         target = generator or options["generators"][0]
         selected = list(benchmarks or options["benchmarks"])
@@ -135,7 +141,7 @@ def run(*, generator=None, benchmarks=None, study="framework", settings_path="co
     if study not in {"framework", "transfer", "router", "external", "main"}:
         raise ValueError("unknown experiment study")
     router_options = load_mapping(project_path(router_settings)) if study == "router" else None
-    source = source_generator or options.get("transfer", {}).get("source_generator", target)
+    source = generator_id(source_generator or options.get("transfer", {}).get("source_generator", target))
     if source not in base.generators:
         raise ValueError("unknown source Generator")
     if study in {"framework", "main", "external"} and (source_generator or source_snapshot):
@@ -158,7 +164,7 @@ def run(*, generator=None, benchmarks=None, study="framework", settings_path="co
     if "mlp-router" in requested and not report_only:
         if not router_checkpoint:
             raise ValueError(f"mlp-router requires --router-checkpoint or router_checkpoints.{target} in {settings_path}; "
-                             "train it with scripts/train_router.py, or omit mlp-router with --methods")
+                             f"train it with bash scripts/train_mlp.sh --generator {target}")
         # Validate the frozen head before starting the first benchmark stage.
         with_router(base, "mlp", settings_path=router_settings, checkpoint=router_checkpoint,
                     selection_only=selection_only)
@@ -196,9 +202,12 @@ def run(*, generator=None, benchmarks=None, study="framework", settings_path="co
         prompts, prompt_digest = prompt_module.load_prompts(inside(data_root, settings["benchmark"].get("prompts", "utils.py")))
         judge = judge_class(None, prompts, prompt_digest, judge_settings(settings, effective, data, split))
         for index, method in enumerate(requested, 1):
+            fixed = workflow if workflow != "auto" and method in {
+                "cold-frozen", "warm-frozen", "warm-online-quality", "warm-online-full"} else ""
+            display_control = method + ("--" + fixed if fixed else "")
             origin = ((source_generator or target) if method == "warm-frozen" else None) if study == "router" else _source(method, target, source)
-            key = f"{benchmark}/{target}/{method}"
-            job = {"benchmark": benchmark, "generator": target, "method": method}
+            key = f"{benchmark}/{target}/{display_control}"
+            job = {"benchmark": benchmark, "generator": target, "method": method, "workflow": fixed or "auto"}
             path, binding = None, None
             if origin:
                 if origin not in bindings:
@@ -223,6 +232,9 @@ def run(*, generator=None, benchmarks=None, study="framework", settings_path="co
                 checkpoint=router_checkpoint, selection_only=selection_only) if routed_control else effective
             if method in EXTERNAL_METHODS:
                 method_config = with_external_baseline(method_config, method, external_settings)
+            if fixed:
+                method_config = copy.deepcopy(method_config)
+                method_config.default["routing"]["fixed_workflow"] = fixed
             mode = "cold-frozen" if method in {"llm-router", "mlp-router"} else _mode(method)
             chosen_objective = (objective or router_options["objective"]) if study == "router" else routing_objective(method)
             spec = ExperimentSpec(benchmark, target, mode, chosen_objective, origin,
@@ -234,7 +246,9 @@ def run(*, generator=None, benchmarks=None, study="framework", settings_path="co
                 else (settings["experiment"].get("routing_cost_scale", 1.0),),
                 (strategy, digest(method_configuration(method_config)), selection_only) if routed_control else ())
             display = method if routed_control else method_label(mode, chosen_objective, transfer=origin is not None and origin != target)
-            experiment = root / "runs" / benchmark / target / display / spec.identity
+            if fixed:
+                display += "--" + fixed
+            experiment = root / target / benchmark / display if readable_paths else root / "runs" / benchmark / target / display / spec.identity
             job.update(spec=asdict(spec), experiment=os.path.relpath(experiment, project_root()), status="planned")
             jobs.append(job)
             if dry_run:
@@ -244,11 +258,13 @@ def run(*, generator=None, benchmarks=None, study="framework", settings_path="co
             # The same specification has one directory across framework/transfer studies.
             with file_lease(experiment.parent / f".{spec.identity}.suite.lock", label="experiment dispatch", blocking=True):
                 result = run_experiment(benchmark=benchmark, mode=mode, objective=chosen_objective,
+                    workflow=fixed,
                     generator=target, config_dir=config_dir, settings_override=settings, run_config=method_config,
                     benchmarks_override=benchmarks_override, expected_sample_ids=ids,
                     experiment_root=experiment, seeds=[seed], single_pass=single_pass,
                     service_groups=service_groups or options["service_groups"],
                     experience_snapshot=path, memory_source_generator=origin,
+                    **({"experiment_label": display} if fixed else {}),
                     **({"external_settings": external_settings} if method in EXTERNAL_METHODS else {}),
                     **({"router_strategy": strategy, "router_checkpoint": router_checkpoint,
                         "router_settings": router_settings, "selection_only": selection_only,

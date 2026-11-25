@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-set -Eeuo pipefail
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
-cd -- "$PROJECT_ROOT"
-exec "${PYTHON_BIN:-python}" "$SCRIPT_DIR/train_warmup.py" "$@"
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONUNBUFFERED=1
+exec "${PYTHON_BIN:-python}" -m harnessedit.training.entry "$@"

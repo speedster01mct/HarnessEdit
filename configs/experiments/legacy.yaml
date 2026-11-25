@@ -1,5 +1,5 @@
 benchmarks: [risebench, krisbench, imgedit, geditbench]
-generators: [qwen_image_edit_local, flux2_klein_9b, bagel_7b_mot]
+generators: [qwen_image2.1, flux2_klein_9b, bagel_7b_mot]
 seed: 0
 output_root: outputs/legacy
 service_groups: auto
@@ -11,16 +11,16 @@ external:
   settings: configs/runtime/external_baselines.yaml
   methods: [direct, qwen-edit-pe]
 router_checkpoints:
-  qwen_image_edit_local: null
+  qwen_image2.1: null
   flux2_klein_9b: null
   bagel_7b_mot: null
 memory:
   warmup_root: ../edit_benchmarks/warm_up
   snapshots:
-    qwen_image_edit_local: null
+    qwen_image2.1: null
     flux2_klein_9b: null
     bagel_7b_mot: null
 transfer:
-  source_generator: qwen_image_edit_local
+  source_generator: qwen_image2.1
   target_generators: [flux2_klein_9b, bagel_7b_mot]
   methods: [direct, cold-frozen, warm-frozen-transfer, warm-frozen-local]

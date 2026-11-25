@@ -27,7 +27,7 @@ def execute(request, node, run_dir, *, generator, seed=0, choice=None, objective
     start = time.perf_counter() if started_at is None else started_at
     queued_at = model_queue_seconds() if queued_at is None else queued_at
     inputs = generator_input(request, request.text_instruction if prompt is None else prompt, seed)
-    report_progress('Generating image with Qwen-Image-2.1' if generator == 'qwen_image_edit_local'
+    report_progress('Generating image with Qwen-Image-2.1' if generator == 'qwen_image2.1'
                     else f'Generating image with {generator}')
     final, error = None, ""
     try:

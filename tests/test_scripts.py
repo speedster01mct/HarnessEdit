@@ -243,7 +243,7 @@ class ScriptTests(unittest.TestCase):
             self.assertIn(value, result.stdout)
 
     def test_editthinker_layout_uses_specialist_replicas_with_both_main_generators(self):
-        for generator in ("qwen_image_edit_local", "flux2_klein_9b"):
+        for generator in ("qwen_image2.1", "flux2_klein_9b"):
             result = subprocess.run(["bash", str(SERVE_SCRIPT), "--prompt-enhancer", "editthinker",
                 "--generator", generator, "--visible-devices", "0,1,2,3,4,5,6,7", "--include-busy", "--dry-run"],
                 cwd=ROOT, capture_output=True, text=True, timeout=10)

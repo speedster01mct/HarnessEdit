@@ -2,4 +2,5 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
-exec "${PYTHON_BIN:-python}" -m harnessedit serve "$@"
+export PYTHONUNBUFFERED=1
+exec "${PYTHON_BIN:-python}" -m harnessedit.serving.launch "$@"

@@ -122,7 +122,7 @@ class TrainingTests(unittest.TestCase):
             self.assertNotEqual(source["history"], target["history"])
             self.assertTrue(generator.call_count)
             self.assertTrue(all(call.args[0].name == "flux2_klein_9b" for call in generator.call_args_list))
-            self.assertEqual(read_json(self.root / "memory/qwen_image_edit_local/collection_active.json")["history"], str(Path(source["history"]).relative_to(self.root)))
+            self.assertEqual(read_json(self.root / "memory/qwen_image2.1/collection_active.json")["history"], str(Path(source["history"]).relative_to(self.root)))
             self.assertEqual(read_json(self.root / "memory/flux2_klein_9b/collection_active.json")["history"], str(Path(target["history"]).relative_to(self.root)))
             plans = list((Path(target["history"]) / "plans/train").glob("*.json"))
             self.assertTrue(plans)
@@ -212,7 +212,7 @@ class TrainingTests(unittest.TestCase):
         remote_history = Path(second["history"])
         self.assertEqual(first["training_id"], second["training_id"])
         self.assertEqual((history / "manifest.json").read_bytes(), (remote_history / "manifest.json").read_bytes())
-        self.assertFalse((self.root / "memory/qwen_image_edit_local/active.json").exists())
+        self.assertFalse((self.root / "memory/qwen_image2.1/active.json").exists())
         shutil.copytree(remote_history / "parts/part2", history / "parts/part2")
         self.assertEqual(before, {p.relative_to(history): p.read_bytes() for p in (history / "parts/part1").rglob("*.json")})
         rows = [json.loads(line) for part in partition.PARTS
@@ -281,8 +281,8 @@ class TrainingTests(unittest.TestCase):
         self.environment(invalid=True)
         with self.assertRaisesRegex(ValueError, "Training is not usable"):
             self.run_training()
-        self.assertFalse((self.root / "memory/qwen_image_edit_local/active.json").exists())
-        ready = read_json(next((self.root / "history/qwen_image_edit_local").glob("*/readiness.json")))
+        self.assertFalse((self.root / "memory/qwen_image2.1/active.json").exists())
+        ready = read_json(next((self.root / "history/qwen_image2.1").glob("*/readiness.json")))
         self.assertFalse(ready["usable"])
         self.assertEqual(ready["train_records"], 0)
 
@@ -298,7 +298,7 @@ class TrainingTests(unittest.TestCase):
         self.assertNotEqual(first["training_id"], second["training_id"])
         self.assertTrue(second["readiness"]["usable"])
         self.assertEqual(first_image.read_bytes(), original)
-        self.assertEqual(read_json(self.root / "memory/qwen_image_edit_local/collection_active.json")["history"], str(Path(second["history"]).relative_to(self.root)))
+        self.assertEqual(read_json(self.root / "memory/qwen_image2.1/collection_active.json")["history"], str(Path(second["history"]).relative_to(self.root)))
 
     def test_plans_are_ordered_but_generation_does_not_wait_for_all_analysis(self):
         import threading

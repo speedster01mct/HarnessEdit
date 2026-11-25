@@ -12,6 +12,7 @@ from typing import Any
 
 from harnessedit.schemas import INPUT_MODES, OPEN_SET_REASONS, OPERATION_GROUPS, TASK_FAMILIES
 from harnessedit.serving.pool import load_pool, service_group_urls
+from harnessedit.common.generators import generator_id
 
 
 class ConfigError(ValueError):
@@ -142,7 +143,7 @@ def load_project_config(config_dir: str | Path = "configs", *, generator: str | 
     )
 
     workflows = load_mapping(workflows_path)
-    generators = load_mapping(generators_path)
+    generators = {generator_id(k): v for k, v in load_mapping(generators_path).items()}
     skills = load_mapping(skills_path)
     taxonomy = load_mapping(taxonomy_path)
     profiles = load_mapping(_resolve_config_reference(root, config_paths.get("routing_priors"), "routing_priors.yaml"))
@@ -161,7 +162,7 @@ def load_project_config(config_dir: str | Path = "configs", *, generator: str | 
     if type(strength) not in (int, float) or not math.isfinite(strength) or strength < 0:
         raise ConfigError("routing.prior_strength must be finite and nonnegative")
     _validate_taxonomy(taxonomy)
-    selected = generator or default.get("generator", {}).get("name")
+    selected = generator_id(generator or default.get("generator", {}).get("name"))
     if selected not in generators or not generators[selected].get("enabled", True):
         raise ConfigError(f"generator is not enabled: {selected}")
     default.setdefault("generator", {})["name"] = selected
@@ -169,6 +170,7 @@ def load_project_config(config_dir: str | Path = "configs", *, generator: str | 
     for section, settings in local.get("default", {}).items():
         default.setdefault(section, {}).update(settings)
     for name, settings in local.get("generators", {}).items():
+        name = generator_id(name)
         if name not in generators:
             raise ConfigError(f"unknown local Generator: {name}")
         generators[name].update(settings)
@@ -273,7 +275,8 @@ def with_router(config: ProjectConfig, strategy="harness", *, settings_path="con
             opts = settings["mlp"]
             routing["baseline"] = {"checkpoint": str(folder), "encoder_path": opts["encoder_path"],
                 "encoder_device": opts.get("encoder_device", "cpu"), "cpu_threads": opts.get("cpu_threads", 2),
-                "feature_cache": str(project_path(settings["root"]) / "feature_cache"),
+                "feature_cache": str(project_path(opts.get("feature_cache",
+                    f"outputs/cache/router_features/{default['generator']['name']}"))),
                 "router_id": metadata["router_id"], "checkpoint_sha256": metadata["checkpoint_sha256"],
                 "encoder_identity": metadata["encoder_identity"]}
     return replace(config, default=default)

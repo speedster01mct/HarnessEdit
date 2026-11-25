@@ -20,7 +20,7 @@ from harnessedit.memory.knowledge import write_snapshot
 from harnessedit.training.publication import resolve_snapshot, SnapshotUnavailable
 from tests.helpers import ROOT, build_runtime, image_bytes
 
-GENERATORS = ("qwen_image_edit_local", "flux2_klein_9b", "bagel_7b_mot")
+GENERATORS = ("qwen_image2.1", "flux2_klein_9b", "bagel_7b_mot")
 BENCHMARKS = ("risebench", "krisbench", "imgedit", "geditbench")
 
 
@@ -144,7 +144,7 @@ class SuiteTests(unittest.TestCase):
     def test_missing_mlp_checkpoint_is_reported_before_any_experiment(self):
         self.options["router_checkpoints"] = {}
         atomic_json(self.settings, self.options)
-        with self.assertRaisesRegex(ValueError, "router_checkpoints.qwen_image_edit_local"):
+        with self.assertRaisesRegex(ValueError, "router_checkpoints.qwen_image2.1"):
             self.run_suite(benchmarks=["risebench"])
         self.assertFalse(self.calls)
 
@@ -312,7 +312,7 @@ class TransferReportTests(unittest.TestCase):
                     "cost_scope": "primary_method_only_learning_excluded", "evaluation_context_id": "judge",
                     "judge_identity": {"model": "fixture"}, "config_fingerprint": "same-method", "single_pass": False,
                     "routing_cost_scale": .75, "warm_start": {"snapshot_sha256": method},
-                    "memory_source_generator": "qwen_image_edit_local" if method.endswith("transfer") else "flux2_klein_9b",
+                    "memory_source_generator": "qwen_image2.1" if method.endswith("transfer") else "flux2_klein_9b",
                     "split": {"protocol": "full_test", "sha256": "same-split", "warmup_ids": []},
                     "samples": [{"sample_id": sid, "category": sid} for sid in ids], "order": {"0": ids}}
                 atomic_json(folder / "manifest.json", manifest)

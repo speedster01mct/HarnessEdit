@@ -263,11 +263,22 @@ class EditRouter:
             )
         if workflow not in {item.workflow for item in base.estimates}:
             raise ValueError(f"unknown or disabled workflow: {workflow}")
+        evidence = {}
+        if (self.proposals and self.routing.get("experience", {}).get("snapshot") and
+                workflow not in {"DirectPE", "VerifyPE"}):
+            estimate = next(e for e in base.estimates if e.workflow == workflow)
+            context = self.proposals.context(request, task_analysis, task_profile, signature_result,
+                candidates={workflow: estimate.plan})
+            chosen = self.proposals.choose(request, task_analysis, signature_result, [estimate], workflow, context)
+            evidence = {**context, **chosen, "decision_reason": "fixed workflow control with applicable execution guidance",
+                "plan": estimate.plan, "prior_recommendation": workflow, "candidate_workflows": [workflow]}
+            evidence.pop("prefix", None)
+            evidence.pop("_execution_memory", None)
         return replace(
             base,
             selected_workflow=workflow,
             selected_by="manual",
-            decision_evidence={},
+            decision_evidence=evidence,
             explored=False,
             random_seed=None,
             exploration_probability=0.0,

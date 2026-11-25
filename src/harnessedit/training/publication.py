@@ -3,6 +3,7 @@ from harnessedit.common.paths import digest, project_path, read_json
 from harnessedit.common.sampling import sample_hashes
 from harnessedit.memory.knowledge import active_knowledge, load_snapshot
 from harnessedit.memory.layout import package_root, active_pointer
+from harnessedit.common.generators import generator_id
 
 
 class SnapshotUnavailable(FileNotFoundError):
@@ -10,6 +11,7 @@ class SnapshotUnavailable(FileNotFoundError):
 
 
 def resolve_snapshot(*, warmup_root, source_generator, path=None, saved=None):
+    source_generator = generator_id(source_generator)
     if saved:
         source = project_path(saved["path"])
         if digest(source.read_bytes()) != saved["sha256"]:
@@ -22,7 +24,7 @@ def resolve_snapshot(*, warmup_root, source_generator, path=None, saved=None):
             raise SnapshotUnavailable(f"No published Train memory for {source_generator}; run --distill-only first")
         source = project_path(path) if path else active_knowledge(root, source_generator)
     origin = read_json(source.parent / "manifest.json").get("source_generator", {})
-    if origin.get("id") != source_generator:
+    if generator_id(origin.get("id")) != source_generator:
         raise ValueError(f"snapshot must originate from {source_generator}")
     return source
 
@@ -47,6 +49,6 @@ def load_training_snapshot(source, samples):
         raise ValueError("Train/Dev package overlaps benchmark tasks or input images")
     return records, {"source": "distilled", "snapshot_sha256": digest(source.read_bytes()),
         "snapshot_id": snapshot.identity, "knowledge_id": snapshot.knowledge["identity"],
-        "source_generator": metadata["source_generator"],
+        "source_generator": {**metadata["source_generator"], "id": generator_id(metadata["source_generator"]["id"])},
         "source_contexts": sorted({r["evaluation_context_id"] for r in records if r["valid"]}),
         "feedback_protocol": "native_benchmark"}

@@ -17,7 +17,7 @@ class EvaluationContractTests(unittest.TestCase):
     def test_benchmark_entrypoints_share_configured_output_roots(self):
         from harnessedit.config import load_mapping
         settings = load_mapping(project_root() / "configs/experiments/legacy.yaml")
-        self.assertEqual(benchmark_output_root("risebench"), project_root() / settings["output_root"] / "standalone/risebench/qwen_image_edit_local")
+        self.assertEqual(benchmark_output_root("risebench"), project_root() / settings["output_root"] / "standalone/risebench/qwen_image2.1")
         self.assertEqual(benchmark_output_root("risebench", warmup=True), project_path(settings["memory"]["warmup_root"]))
 
     def test_external_judge_does_not_change_method_cost_or_calls(self):

@@ -18,15 +18,18 @@ def validate_layout(options):
     from harnessedit.serving.pool import load_pool
     pool = load_pool() or {}
     for role, key, count in [('vlm', 'vlm_gpus', 6), ('generator', 'generator_gpus', 2)]:
+        if not options.get('strict_layout', True):
+            count = len(options[key])
         entries = pool.get(role, [])
         if len(entries) != count or {e.get('devices') for e in entries} != {str(v) for v in options[key]}:
             raise ValueError(f'{role}: expected {count} independent single-card replicas on {options[key]}')
-    if len(resolve_groups(options.get('groups', 'auto'))) != 6:
+    if len(resolve_groups(options.get('groups', 'auto'))) != (6 if options.get('strict_layout', True) else len(options['vlm_gpus'])):
         raise ValueError('supplement studies must use all six VLM entrances')
 
 
 @contextmanager
 def running(generator, root, options):
+    config_dir = options.get("config_dir", str(project_root() / "configs"))
     extra = list(options.get("serve_args", []))
     if any(arg in {'--vlm-gpus', '--generator-gpus', '--vlm-device', '--generator-device', '--groups'}
            for arg in extra):
@@ -38,7 +41,7 @@ def running(generator, root, options):
     folder = session.folder
     if options.get("mode", "auto") == "existing":
         with file_lease(gpu_lease_path(), label='local supplementary GPU pool'):
-            base = load_project_config(project_root() / "configs", generator=generator)
+            base = load_project_config(config_dir, generator=generator)
             check_services(base, resolve_groups(options.get("groups", "auto")))
             validate_layout(options)
             atomic_json(folder / 'attachment.json', {'host': session.host, 'run_name': session.name,
@@ -62,6 +65,7 @@ def running(generator, root, options):
         detail(f'[services] generator={generator}; session={folder}')
         os.environ["EDITROUTER_SERVICE_MANIFEST"] = str(manifest)
         args = [sys.executable, "-m", "harnessedit", "serve", "--generator", generator,
+                "--config-dir", str(config_dir),
                 "--vlm-gpus", ','.join(str(v) for v in options['vlm_gpus']),
                 "--generator-gpus", ','.join(str(v) for v in options['generator_gpus']),
                 "--log-dir", str(folder / "logs")]
@@ -81,7 +85,7 @@ def running(generator, root, options):
                     if manifest.is_file():
                         try:
                             read_json(manifest)
-                            base = load_project_config(project_root() / "configs", generator=generator)
+                            base = load_project_config(config_dir, generator=generator)
                             check_services(base, resolve_groups(options.get("groups", "auto")))
                             break
                         except (OSError, ValueError, RuntimeError, ConnectionError):

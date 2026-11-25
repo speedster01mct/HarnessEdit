@@ -8,7 +8,7 @@ services:
   mode: auto
   groups: auto
   preset: configs/serving/supplement.yaml
-generators: [qwen_image_edit_local, flux2_klein_9b]
+generators: [qwen_image2.1, flux2_klein_9b]
 parallelism:
   max_in_flight: 12
 effective_lambda: 0.0225
@@ -18,7 +18,7 @@ online:
   probe_trials_per_batch: 1
 # Optional read-only experiment directories, never scheduled for execution:
 # historical_results:
-#   qwen_image_edit_local:
+#   qwen_image2.1:
 #     risebench:
 #       cold-frozen: /path/to/existing/cold-frozen
 #       warm-online: /path/to/existing/standalone-warm-online
@@ -29,6 +29,6 @@ timing:
   fallback:
     enabled: true
     stage_seconds: {SearchEvidence: 20.0, ConstructStructure: 10.0}
-    generator_seconds: {qwen_image_edit_local: 20.0, flux2_klein_9b: 5.0}
+    generator_seconds: {qwen_image2.1: 20.0, flux2_klein_9b: 5.0}
 continual:
   sequence: [imgedit, risebench, krisbench, geditbench]

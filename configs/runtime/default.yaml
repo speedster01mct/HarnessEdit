@@ -58,7 +58,7 @@ profiler:
   recover_on_failure: true  # Retain original intent after bounded analyzer failures.
 
 generator:
-  name: qwen_image_edit_local
+  name: qwen_image2.1
 
 routing:
   prior_profile: auto

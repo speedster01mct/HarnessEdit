@@ -103,7 +103,7 @@ class ProfileTests(unittest.TestCase):
         self.addCleanup(self.mock.stop)
 
     def invoke(self, profile='main', **kwargs):
-        return run(profile, generators=['qwen_image_edit_local'], benchmarks=['risebench'],
+        return run(profile, generators=['qwen_image2.1'], benchmarks=['risebench'],
                    results_root=self.root, **kwargs)
 
     def test_memory_dry_run_has_four_isolated_arms_without_writing(self):
@@ -160,7 +160,7 @@ class MachineConfigTests(unittest.TestCase):
         before = load_project_config(ROOT / 'configs')
         self.local.write_text('paths:\n  models_root: /different/weights\n  benchmarks_root: /different/data\n')
         after = load_project_config(ROOT / 'configs')
-        self.assertTrue(after.generators['qwen_image_edit_local']['model_path'].startswith('/different/weights'))
+        self.assertTrue(after.generators['qwen_image2.1']['model_path'].startswith('/different/weights'))
         self.assertEqual(method_configuration(before), method_configuration(after))
         self.assertEqual(load_mapping(ROOT / 'configs/benchmarks/risebench.yaml')['benchmarks_root'], '/different/data')
 

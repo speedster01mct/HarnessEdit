@@ -13,6 +13,8 @@ def pixel_hash(path):
 
 
 def validate_training_overlap(samples, root, *, label, source_names=()):
+    from harnessedit.memory.layout import dataset_source
+    root = dataset_source(root)
     pixels = {value for sample in samples for value in sample.provenance["pixel_sha256s"]}
     hashes = {value for sample in samples for value in sample.provenance["image_sha256s"]}
     source_ids = {sample.source_id for sample in samples}

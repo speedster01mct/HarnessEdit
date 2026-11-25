@@ -1,5 +1,9 @@
 # HarnessEdit 架构
 
+当前日常入口采用 Bash：`run_case.sh` 进入 `case.py`，`run_benchmarks.sh` / `run_baselines.sh` 共用 `experiments/benchmark.py` 的显式任务矩阵，`run_warmup.sh` 和 `train_mlp.sh` 分别进入两个独立生命周期入口。这些入口直接调用下方已有 runtime / engine，不依赖 console-script 安装或统一 CLI 转发。旧 main / ablation / extension 入口继续兼容。
+
+`common/generators.py` 在读取边界统一 Qwen 名称和 Flux 别名，旧发布文件及哈希保持不变。`common/run_paths.py` 提供默认路径和已发布资产指针；warm-up 工作区引用原始冻结数据并验证 manifest，数据与新运行产物分别存放。
+
 编辑请求只有一个执行链：TaskRequest → Profile → Router → Workflow / Primitives → Input assembly → Generator → Artifacts。CLI、benchmark、训练和定性实验复用 `runtime.factory.build_runtime`；测试与离线演示通过显式 backend 注入复用同一构建路径。
 
 ## 模块职责

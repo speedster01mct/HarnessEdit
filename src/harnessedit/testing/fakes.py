@@ -319,7 +319,7 @@ class FakeVLMBackend:
 
 
 class FakeGeneratorBackend:
-    name = "qwen_image_edit_local"
+    name = "qwen_image2.1"
     supports_reference = True
     supports_multi_image = True
     last_retry_count = 0

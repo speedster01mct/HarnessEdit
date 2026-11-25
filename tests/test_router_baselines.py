@@ -192,7 +192,7 @@ class SparseTrainingTests(unittest.TestCase):
             table = "".join(json.dumps(r) + "\n" for r in rows)
             atomic_json(root / "observations/manifest.json", {"dataset": {"data": "fixture"},
                 "observations_sha256": digest(table.encode()),
-                "source_generator": {"id": "qwen_image_edit_local", "model": "fixture"}, "source": {"history": "fixture"}, "audit": {}})
+                "source_generator": {"id": "qwen_image2.1", "model": "fixture"}, "source": {"history": "fixture"}, "audit": {}})
             atomic_text(root / "observations/observations.jsonl", table)
             encoder = SimpleNamespace(encode=lambda *_: np.arange(6, dtype=np.float32),
                                       identity={"sha256": "encoder", "contract": FEATURE_CONTRACT}, parameter_count=0)
@@ -254,7 +254,7 @@ class SuiteBaselineTests(unittest.TestCase):
             for method, workflow in (("llm-router", "GroundedPE"), ("mlp-router", "DirectPE")):
                 folder = root / method
                 ids = list(CATEGORIES)
-                atomic_json(folder / "manifest.json", {"benchmark": "geditbench", "generator_id": "qwen_image_edit_local",
+                atomic_json(folder / "manifest.json", {"benchmark": "geditbench", "generator_id": "qwen_image2.1",
                     "mode": "cold-frozen", "experiment_label": method, "objective": "full", "workflow": "", "seeds": [0],
                     "router_study": True, "router_strategy": method[:3], "evaluation_context_id": "fixture",
                     "cost_scope": "primary_method_only_learning_excluded",

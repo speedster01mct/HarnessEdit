@@ -1,0 +1,5 @@
+# Reused across baseline sessions; only the selected specialist is loaded.
+vlm_gpus: [0]
+generator_gpus: [1]
+pe_gpus: [2]
+prompt_enhancer: qwen-edit-pe

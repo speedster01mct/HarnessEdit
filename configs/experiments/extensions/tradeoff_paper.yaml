@@ -25,6 +25,6 @@ timing:
   fallback:
     enabled: false
     stage_seconds: {SearchEvidence: 20.0, ConstructStructure: 10.0}
-    generator_seconds: {qwen_image_edit_local: 20.0, flux2_klein_9b: 5.0}
+    generator_seconds: {qwen_image2.1: 20.0, flux2_klein_9b: 5.0}
   # Supply compatible measured timing references for this method version. No Train trials.
   references: {}

@@ -114,7 +114,7 @@ class WorkflowArtifactTests(unittest.TestCase):
         self.assertEqual(config.default["evaluator"]["base_url"], "http://127.0.0.1:8031/v1")
         self.assertEqual(config.default["evaluator"]["model"], "Qwen3.8-27B")
         self.assertEqual(
-            config.generators["qwen_image_edit_local"]["base_url"],
+            config.generators["qwen_image2.1"]["base_url"],
             "http://127.0.0.1:8028/v1",
         )
 
@@ -136,7 +136,7 @@ class WorkflowArtifactTests(unittest.TestCase):
             config = load_project_config(root / "configs")
         self.assertEqual(config.default["signature_llm"]["base_url"], "http://127.0.0.1:8041/v1")
         self.assertEqual(
-            config.generators["qwen_image_edit_local"]["base_url"],
+            config.generators["qwen_image2.1"]["base_url"],
             "http://127.0.0.1:8038/v1",
         )
 

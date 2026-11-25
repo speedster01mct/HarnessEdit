@@ -21,7 +21,7 @@ methods:
 - warm-frozen-transfer
 - warm-frozen-local
 transfer:
-  source_generator: qwen_image_edit_local
+  source_generator: qwen_image2.1
   target_generators:
   - flux2_klein_9b
   - bagel_7b_mot

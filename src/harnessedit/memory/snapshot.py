@@ -3,6 +3,7 @@ from pathlib import Path
 from harnessedit.common.paths import digest, read_json
 from harnessedit.common.sampling import sample_hashes
 from harnessedit.memory.knowledge import load_snapshot
+from harnessedit.common.generators import generator_id
 
 
 def serialize_records(records):
@@ -41,7 +42,7 @@ def load_deployment_snapshot(folder, *, generator, forbidden_samples=()):
     folder = Path(folder)
     manifest = read_json(folder / "manifest.json")
     if (manifest.get("memory_role") != "deployment" or manifest.get("schema_version") != 1
-            or manifest.get("generator") != generator):
+            or generator_id(manifest.get("generator")) != generator_id(generator)):
         raise ValueError("deployment role or generator mismatch")
     required = {"snapshot.json", "knowledge.json", "trajectories.jsonl"}
     if set(manifest.get("assets", {})) != required:

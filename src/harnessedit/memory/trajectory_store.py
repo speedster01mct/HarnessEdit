@@ -12,7 +12,7 @@ from harnessedit.common.paths import digest, inside, read_json
 
 def historical_source(root: Path, source: Path | None = None, generator=None) -> Path:
     from harnessedit.memory.layout import active_pointer, model_folder, LEGACY_GENERATOR
-    collection_pointer = model_folder(root, "memory", generator) / "collection_active.json"
+    collection_pointer = active_pointer(root, "collection_active.json", generator)
     pointer = active_pointer(root, "active.json", generator)
     if source is not None:
         source = source.resolve()
@@ -153,12 +153,13 @@ def import_history(root: Path, history: Path):
 
 
 def _import_history(root, history, manifest):
-    from harnessedit.memory.layout import model_folder
-    train = {row["sample_id"]: row for row in _jsonl(root / "data/train.jsonl")}
-    dev = {row["sample_id"] for row in _jsonl(root / "data/dev.jsonl")}
+    from harnessedit.memory.layout import model_folder, dataset_source
+    data_root = dataset_source(root)
+    train = {row["sample_id"]: row for row in _jsonl(data_root / "data/train.jsonl")}
+    dev = {row["sample_id"] for row in _jsonl(data_root / "data/dev.jsonl")}
     source_identity = {key: manifest.get(key) for key in
         ("training_id", "execution_fingerprint", "learning_context_id", "judge_identity", "collection")}
-    if manifest.get("dataset", {}).get("manifest_sha256") not in (None, digest((root / "data/manifest.json").read_bytes())):
+    if manifest.get("dataset", {}).get("manifest_sha256") not in (None, digest((data_root / "data/manifest.json").read_bytes())):
         raise ValueError("history and frozen training dataset differ")
     records, excluded = [], []
     for path in sorted((history / "runs/train").glob("*/*/result.json")):

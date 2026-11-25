@@ -10,7 +10,7 @@ from harnessedit.diagnostics import LOGGER
 from harnessedit.common.paths import atomic_json, read_json
 
 
-GENERATOR_NAMES = {'qwen_image_edit_local': 'Qwen', 'flux2_klein_9b': 'FLUX'}
+GENERATOR_NAMES = {'qwen_image2.1': 'Qwen', 'flux2_klein_9b': 'FLUX'}
 BENCHMARK_NAMES = {'risebench': 'RISE', 'geditbench': 'GEdit', 'krisbench': 'KRIS', 'imgedit': 'ImgEdit'}
 
 

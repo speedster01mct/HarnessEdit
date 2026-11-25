@@ -13,6 +13,8 @@ CATEGORIES = tuple(f"C{i}" for i in range(1, 9))
 
 
 def load_dataset(root):
+    from harnessedit.memory.layout import dataset_source
+    root = dataset_source(root)
     manifest = read_json(root / "data/manifest.json")
     if not manifest.get("complete"):
         raise ValueError("training input package is not frozen")
