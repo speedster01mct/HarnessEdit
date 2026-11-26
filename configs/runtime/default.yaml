@@ -80,7 +80,9 @@ routing:
       tie_margin: 0.02
     min_similarity: 0.45  # Within a task family; operation, input mode and demand tags are soft features.
     distillation:
-      max_rules_per_family: 18
+      max_rules_total: 64
+      family_soft_limit: 12
+      max_online_additions: 32
       subclass_min_sources: 2  # Input-source groups, never repeated seeds/outcomes.
       max_rules_per_call: 8  # Legacy reader bound; new protocol returns zero or one method.
       chunk_bytes: 24000

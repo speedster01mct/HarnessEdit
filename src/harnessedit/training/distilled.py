@@ -123,7 +123,8 @@ def prepare(*, settings_path="configs/training/warmup.yaml", config_dir="configs
         metadata.update(dataset=data, source_audit=audit, request_id=identifier,
             memory_partition="task_family", protocol=PROTOCOL, dev_status="unvalidated",
             categories=memory_coverage(records, knowledge["rules"]),
-            max_rules_per_family=options.get("max_rules_per_family", 18),
+            max_rules_total=options.get("max_rules_total", 64),
+            family_soft_limit=options.get("family_soft_limit", 12),
             source_history=audit["history"], distiller_model=model,
             source_generator=audit.get("source_generator") or {"id": model_id, "model": expected, "revision": "unknown"},
             source_input_hashes=sorted({v for r in records for v in r["input_hashes"]}),
@@ -161,7 +162,9 @@ def prepare(*, settings_path="configs/training/warmup.yaml", config_dir="configs
                 "snapshot": (folder / "snapshot.json").relative_to(root).as_posix(),
                 "snapshot_sha256": digest((folder / "snapshot.json").read_bytes()), "identity": metadata["snapshot_id"]})
     status = "reused" if existed else "published" if knowledge["rules"] else "case_only"
-    print(f"[warmup/distill] status={status} observations={len(records)} rules={len(knowledge['rules'])} "
+    print(f"[warmup/distill] status={status} observations={len(records)} "
+          f"principles={len(knowledge['rules'])}/{metadata.get('max_rules_total', 64)} "
+          f"used={metadata.get('used_principles', 0)} "
           f"deferred={len(metadata.get('deferred_groups', []))} generator_calls=0 judge_calls=0", flush=True)
     return {**summary, "status": status, "technical_status": metadata["technical_status"],
             "snapshot": str(folder / "snapshot.json"), "rules": len(knowledge["rules"]),

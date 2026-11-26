@@ -39,9 +39,10 @@ def observed_methods(row):
 
 def source_scope(row):
     generation = row.get("generation_context", {})
+    parameters = {key: value for key, value in generation.get("parameters", {}).items() if key != "seed"}
     return {"generator": generation.get("generator_model") or generation.get("generator"),
             "revision": generation.get("revision"), "adapter": generation.get("adapter"),
-            "parameters": generation.get("parameters", {}), "seed": generation.get("seed"),
+            "parameters": parameters,
             "implementation": generation.get("source_execution"),
             "judge": row.get("evaluation_context_id"), "protocol": row.get("protocol_id")}
 

@@ -48,6 +48,7 @@ def commit_batch(rows, *, experiment, memory, base, group, objective, weights, g
         new.append(observation(payload, evaluation, source=row["result_path"],
             source_identity={"experiment": experiment.name, "seed": row["seed"],
                              "execution_fingerprint": base.default.get("benchmark_method_identity")}, seed=row["seed"], judge_record=judge_record))
+        new[-1]['matched_rule_ids'] = payload.get('route', {}).get('matched_rule_ids', [])
     tasks = [{key: row.get(key) for key in ("sample_id", "seed", "result_path", "status", "judge_valid")} for row in rows]
     folder = memory / "updates" / digest({"parent": snapshot.identity, "new": new, "tasks": tasks, "objective": objective})[:24]
     if (folder / "batch.json").is_file() and (folder / "snapshot.json").is_file():
@@ -58,12 +59,17 @@ def commit_batch(rows, *, experiment, memory, base, group, objective, weights, g
                 "batches": [*state["batches"], folder.relative_to(memory).as_posix()]}
     atomic_text(folder / "trajectories.jsonl", "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in new))
     options = distillation_settings(base.default)
+    initial_ids = {rule['rule_id'] for rule in read_json(memory / 'knowledge.json')['rules']}
+    online_added = {rule['rule_id'] for rule in parent['rules']} - initial_ids
+    new_rule_budget = max(0, int(options.get('max_online_additions', 32)) - len(online_added))
+    options['max_rules_total'] = len(initial_ids) + int(options.get('max_online_additions', 32))
     child, metadata, error = parent, {"costs": {}}, ""
-    if (not final or flush_principles) and any(r["valid"] for r in new):
+    if (not final or flush_principles) and any(r["valid"] for r in new) and new_rule_budget:
         try:
             clients = {worker: distillation_backend(base, worker, options) for worker in (groups or [group])}
             child, metadata = distill(records + new, clients[next(iter(clients))], folder,
-                                      options, parent=parent, observed=new, backends=clients)
+                                      options, parent=parent, observed=new, backends=clients,
+                                      max_new_rules=new_rule_budget)
             if child["identity"] == parent["identity"]:
                 child = parent
         except Exception as exc:
@@ -102,9 +108,13 @@ def commit_batch(rows, *, experiment, memory, base, group, objective, weights, g
         "learning_calls": learning_calls, "learning_cost_included": False,
         "final_batch": final, "error": error or None,
         "status": "updated" if child is not parent else "unchanged",
-        "technical_status": metadata.get('technical_status'), "deferred_groups": metadata.get('deferred_groups', [])})
+        "technical_status": metadata.get('technical_status'), "deferred_groups": metadata.get('deferred_groups', []),
+        "max_new_rules": int(options.get('max_online_additions', 32)),
+        "new_rules_used": len({rule['rule_id'] for rule in child['rules']} - initial_ids)})
     detail(f"[experience/update] tasks={len(rows)} observations={len(new)} snapshot={snapshot_id[:12]} "
-          f"knowledge={child['identity'][:12]} principles={'failed' if error else 'updated' if child is not parent else 'unchanged'}", flush=True)
+          f"knowledge={child['identity'][:12]} principles={'failed' if error else 'updated' if child is not parent else 'unchanged'} "
+          f"new={len({rule['rule_id'] for rule in child['rules']} - initial_ids)}/"
+          f"{int(options.get('max_online_additions', 32))}", flush=True)
     return {"snapshot": published.relative_to(memory).as_posix(), "snapshot_sha256": digest(published.read_bytes()),
             "batches": [*state["batches"], folder.relative_to(memory).as_posix()]}
 

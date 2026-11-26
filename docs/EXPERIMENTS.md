@@ -147,3 +147,6 @@ bash scripts/run_benchmarks.sh --resume outputs/benchmarks/rise_cold --report-on
 Flux 内部发布标识仍为 `flux2_klein_9b`，命令行使用 `flux` 即可。恢复时读取已保存的选择、seed、Memory 和路径；不要再次传入不同的 benchmark / mode / generator。实现改变时使用新目录，报告模式读取已有结果。
 
 各设置共享同一份样本集合、顺序和生成 seed。主要编辑时间排除明确记录的排队、最终 Judge 和任务后学习；内部 Verify 保留。Probe 不替换主输出。Quality 与 Full 都使用同一原生评分协议。
+
+
+Warm-Online 的每条实验流从相同 M0 独立开始，最多新增 32 条原则；实际新原则数和使用预算会写入每批 `batch.json`。Quality 与 Full 分开计数，基础库最多 64 条，所以单条在线流最多 96 条。类别分配以 12 条为软上限，具体规则见 [Warm-up 指南](WARMUP.md)。

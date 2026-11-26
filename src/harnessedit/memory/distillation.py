@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import threading
+import time
 from pathlib import Path
 
 from harnessedit.diagnostics import detail
@@ -309,7 +310,7 @@ def _read_calls(path):
     return rows, b""
 
 
-def _select_rules(rules, records, limit, case_index, observed_ids=()):
+def _select_rules(rules, records, limit, case_index, family_soft_limit, observed_ids=()):
     """Exact method/condition deduplication; no free-form LLM merge or reduction loop."""
     unique = {}
     record_index = {row['trajectory_id']: row for row in records}
@@ -327,24 +328,28 @@ def _select_rules(rules, records, limit, case_index, observed_ids=()):
         sources = {case_index['cases'][digest([record_index[ref]['instruction'],
                     record_index[ref]['input_hashes']])[:24]]['source_group'] for ref in rule['support_ids']}
         rule['independent_sources'] = len(sources)
-    retained = []
-    for family in category_groups(values, lambda rule: rule['applicability']):
-        covered = set()
-        while family:
-            if sum(r['applicability'] == family[0]['applicability'] for r in retained) >= limit:
-                break
-            chosen = min(family, key=lambda rule: (
-                rule.get('method_scope', rule['recommendation']) in covered,
-                -rule.get('independent_sources', 0),
-                -bool(set(rule['support_ids']) & observed_ids),
-                -len(rule['support_ids']), rule['rule_id']))
-            retained.append(chosen)
-            covered.add(chosen.get('method_scope', chosen['recommendation']))
-            family.remove(chosen)
+    usage = {rule['rule_id']: sum(rule['rule_id'] in row.get('matched_rule_ids', []) for row in records)
+             for rule in values}
+    retained, family_counts, methods = [], {}, set()
+    while values and len(retained) < limit:
+        family_method = lambda rule: (rule['applicability']['task_family'],
+                                      rule.get('method_scope', rule['recommendation']))
+        chosen = min(values, key=lambda rule: (
+            family_counts.get(rule['applicability']['task_family'], 0) >= family_soft_limit,
+            family_method(rule) in methods,
+            -usage[rule['rule_id']], -rule.get('independent_sources', 0),
+            -bool(set(rule['support_ids']) & set(observed_ids)),
+            -len(rule['support_ids']), rule['rule_id']))
+        values.remove(chosen)
+        retained.append(chosen)
+        family = chosen['applicability']['task_family']
+        family_counts[family] = family_counts.get(family, 0) + 1
+        methods.add(family_method(chosen))
     return sorted(retained, key=lambda rule: rule['rule_id'])
 
 
 def distill(records, backend, folder, settings, *, parent=None, observed=None, backends=None,
+            max_new_rules=None,
             extraction=None, previous_run=None):
     from harnessedit.memory.categories import build_case_index
     from harnessedit.memory.distill_protocol import (
@@ -357,7 +362,8 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
     folder = Path(folder)
     parent = copy.deepcopy(parent or {'rules': []})
     validate_rules(parent['rules'], records)
-    limit = max(1, int(settings.get('max_rules_per_family', 18)))
+    limit = int(settings.get('max_rules_total', 64))
+    family_soft_limit = int(settings.get('family_soft_limit', 12))
     model = getattr(getattr(backend, 'spec', None), 'model', getattr(backend, 'name', 'unknown'))
     identity = digest({'records': records, 'parent': parent, 'observed': observed,
         'settings': settings, 'protocol': PROTOCOL, 'prompt': SYSTEM,
@@ -390,7 +396,7 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
         (folder / ('incomplete-tail-' + digest(tail)[:16] + '.txt')).write_bytes(tail)
         atomic_text(log, ''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in calls))
     previous = (previous_run or {}).get('entries', [])
-    states = {}
+    states, started = {}, time.perf_counter()
 
     def append(entry):
         with lock:
@@ -489,11 +495,21 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
         value = process(group, worker, position)
         with lock:
             states[group['group_id']] = value['status']
+            done, total = len(states), len(groups)
+            counts = {name: sum(status == name for status in states.values())
+                      for name in ('completed', 'empty', 'deferred')}
+            elapsed = time.perf_counter() - started
+            eta = elapsed / done * (total - done)
+            retries = sum(max(0, len([row for row in calls if row.get('key') == digest({'identity': identity, 'group': item})]) - 1)
+                          for item in groups)
             atomic_json(folder / 'progress.json', {'protocol': PROTOCOL, 'groups': dict(states),
-                'total': len(groups), 'completed': len(states)})
+                'total': total, 'processed': done, **counts, 'elapsed_seconds': round(elapsed, 1),
+                'eta_seconds': round(eta, 1), 'retries': retries})
+            print(f"[distill] groups={done}/{total} completed={counts['completed']} empty={counts['empty']} "
+                  f"deferred={counts['deferred']} retries={retries} elapsed={elapsed:.0f}s eta={eta:.0f}s", flush=True)
         return value
 
-    detail(f'[experience/extract] groups={len(groups)} vlms={len(clients)} protocol={PROTOCOL} merge=python')
+    detail(f'[distill] stage=principle-extraction groups={len(groups)} vlms={len(clients)} protocol={PROTOCOL}')
     if len(clients) == 1:
         results = [dispatch(group, next(iter(clients)), i) for i, group in enumerate(groups)]
     else:
@@ -511,6 +527,9 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
                 except ValueError:
                     continue
                 rules.append(rule)
+    if max_new_rules is not None and rules:
+        rules = _select_rules(rules, records, max_new_rules, case_index, family_soft_limit,
+                              {r['trajectory_id'] for r in observed or []})
     if observed is not None and not rules:
         # Re-grounding a legacy parent can change derived metadata even when no
         # new guidance was accepted. Preserve its published identity and content.
@@ -519,21 +538,27 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
         affected = {r['applicability']['task_family'] for r in rules}
         stable = [r for r in parent['rules'] if r['applicability']['task_family'] not in affected]
         candidates = [r for r in parent['rules'] if r['applicability']['task_family'] in affected]
-        rules = sorted([*stable, *_select_rules([*candidates, *rules], records, limit, case_index,
+        rules = sorted([*stable, *_select_rules([*candidates, *rules], records, limit, case_index, family_soft_limit,
                         {r['trajectory_id'] for r in observed})], key=lambda r: r['rule_id'])
     else:
-        rules = _select_rules(rules, records, limit, case_index)
+        rules = _select_rules(rules, records, limit, case_index, family_soft_limit)
+    print(f"[distill] stage=consolidate principles={len(rules)}/{limit} "
+          f"families={len({rule['applicability']['task_family'] for rule in rules})}/8 "
+          f"family_soft_limit={family_soft_limit}", flush=True)
     deferred = [value['group_id'] for value in results if value['status'] == 'deferred']
     unchanged = observed is not None and rules == sorted(parent['rules'], key=lambda r: r['rule_id'])
     knowledge = {'memory_kind': 'distilled_experience', 'memory_schema_version': 2,
                  'identity': parent.get('identity') if unchanged else digest(rules),
                  'parent_identity': parent.get('identity'), 'rules': rules}
     status = 'case_only' if not rules else 'ready_with_warnings' if deferred else 'ready'
+    used_rule_ids = {rule_id for row in records for rule_id in row.get('matched_rule_ids', [])}
     metadata = {'identity': identity, 'protocol': PROTOCOL, 'usable': bool(records),
         'technical_status': status, 'principles_ready': bool(rules), 'deferred_groups': deferred,
         'groups': {'total': len(groups), **{name: sum(v['status'] == name for v in results)
                                          for name in ('completed', 'empty', 'deferred')}},
-        'dev_evaluated': False, 'memory_partition': 'task_family', 'max_rules_per_family': limit,
+        'dev_evaluated': False, 'memory_partition': 'task_family', 'max_rules_total': limit,
+        'family_soft_limit': family_soft_limit,
+        'used_principles': len(used_rule_ids & {rule['rule_id'] for rule in rules}),
         'categories': memory_coverage(records, rules), 'case_index_sha256': digest((folder / 'case_index.json').read_bytes()),
         'worker_groups': sorted({row['worker'] for row in calls if row.get('worker') is not None}),
         'source_observations': len(records), 'valid_scores': sum(r['valid'] for r in records),
