@@ -4,10 +4,10 @@ import json
 from pathlib import Path
 
 from harnessedit.common.generators import generator_id, QWEN, FLUX
-from harnessedit.common.paths import project_path, read_json, atomic_json, digest
-from harnessedit.common.run_paths import argument_path, published_asset, publish_pointer, run_name
+from harnessedit.common.paths import read_json, warmup_root
+from harnessedit.common.run_paths import argument_path, published_asset, publish_pointer, read_pointer
 from harnessedit.config import load_project_config, load_mapping
-from harnessedit.memory.layout import package_root, dataset_source
+from harnessedit.memory.layout import package_root
 
 
 def main(argv=None):
@@ -33,8 +33,7 @@ def main(argv=None):
         elif snapshot:
             root = package_root(snapshot)
         else:
-            pointer = project_path(f"outputs/warmup/{generator}/latest.json")
-            root = Path(read_json(pointer)["path"]) if pointer.is_file() else project_path(load_mapping(settings)["root"])
+            root = warmup_root(load_mapping(settings))
         if args.root and (root / "dataset_source.json").is_file():
             stored = generator_id(read_json(root / "dataset_source.json").get("generator"))
             if stored:
@@ -44,27 +43,17 @@ def main(argv=None):
                 snapshot = published_asset(generator)
         kwargs = {name: str(Path(getattr(args, name)).expanduser().resolve()) if getattr(args, name) else None
                   for name in ("source_history", "source_snapshot", "observations", "checkpoint")}
-        if not args.root and not root.is_relative_to(project_path("outputs")):
-            # Reusing old training data/observations must not write into their package.
-            original = root
-            root = project_path(f"outputs/routers/{generator}/{run_name()}")
-            data = dataset_source(original)
-            if not kwargs["source_history"] and not kwargs["source_snapshot"] and not kwargs["observations"]:
-                if snapshot:
-                    kwargs["source_snapshot"] = str(snapshot)
-                else:
-                    from harnessedit.memory.trajectory_store import historical_source
-                    kwargs["source_history"] = str(historical_source(original, generator=generator))
-            atomic_json(root / "dataset_source.json", {"path": str(data),
-                "manifest_sha256": digest((data / "data/manifest.json").read_bytes())})
         kwargs.update(settings_path=str(settings), config_dir=str(cfg), generator=generator,
                       root=str(root), service_groups=args.service_groups)
         from harnessedit.training import router_baselines
         if args.command == "train":
             result = router_baselines.train(**kwargs, signature_source=args.signature_source, without_signature=args.without_signature)
-            publish_pointer(project_path(f"outputs/routers/{generator}/active.json"), result["checkpoint"], generator=generator)
+            publish_pointer(root / "routers" / generator / "active.json", result["checkpoint"], generator=generator)
         elif args.command == "dev":
-            kwargs["checkpoint"] = kwargs["checkpoint"] or str(published_asset(generator, "router") or "")
+            pointer = root / 'routers' / generator / 'active.json'
+            checkpoint = read_pointer(pointer) if pointer.is_file() else (
+                published_asset(generator, 'router') if not args.root else None)
+            kwargs["checkpoint"] = kwargs["checkpoint"] or str(checkpoint or "")
             if not kwargs["checkpoint"]:
                 raise FileNotFoundError("No published MLP checkpoint; run train_mlp.sh train first")
             result = router_baselines.dev(**kwargs)

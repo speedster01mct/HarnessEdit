@@ -19,9 +19,10 @@ def resolve_snapshot(*, warmup_root, source_generator, path=None, saved=None):
         if path and project_path(path) != source:
             raise ValueError("snapshot changed; choose a new study directory")
     else:
-        root = project_path(warmup_root)
+        from harnessedit.common.paths import warmup_root as shared_root
+        root = shared_root() if str(warmup_root) == "../edit_benchmarks/warm_up" else project_path(warmup_root)
         if not path and not active_pointer(root, "knowledge_active.json", source_generator).is_file():
-            raise SnapshotUnavailable(f"No published Train memory for {source_generator}; run --distill-only first")
+            raise SnapshotUnavailable(f"No published Train memory for {source_generator}; run scripts/run_warmup.sh --stage distill first")
         source = project_path(path) if path else active_knowledge(root, source_generator)
     origin = read_json(source.parent / "manifest.json").get("source_generator", {})
     if generator_id(origin.get("id")) != source_generator:
@@ -29,7 +30,7 @@ def resolve_snapshot(*, warmup_root, source_generator, path=None, saved=None):
     return source
 
 
-def load_training_snapshot(source, samples):
+def load_training_snapshot(source, samples, *, require_principles=False):
     from harnessedit.training.dataset import load_dataset
     source = Path(source).resolve()
     snapshot = load_snapshot(source)
@@ -39,6 +40,8 @@ def load_training_snapshot(source, samples):
             raise ValueError("published Train experience changed")
     if not metadata.get("usable"):
         raise ValueError("Train experience is not published as usable")
+    if require_principles and metadata.get("principles_ready") is False:
+        raise ValueError("This snapshot is Case-only; complete distillation before using dual memory")
     records = snapshot.records
     splits, identity = load_dataset(package_root(source))
     if identity != metadata["dataset"]:

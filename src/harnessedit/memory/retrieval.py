@@ -101,6 +101,8 @@ def retrieve(snapshot, instruction, settings, *, profile=None, analysis=None, si
         return {"cases": [], "rules": []}
     scope = task_scope(profile)
     features = task_features(profile, analysis)
+    from harnessedit.memory.categories import subclass_key
+    query_subclass = subclass_key(scope["task_family"], features)
     view = snapshot.retrieval_view
     records, descriptions = view["records"], view["descriptions"]
     cases = [{**case, "match_level": match_level(features, case["task_features"])}
@@ -112,8 +114,11 @@ def retrieve(snapshot, instruction, settings, *, profile=None, analysis=None, si
         if not applicable:
             continue
         if scope_match(scope, applicable):
+            if scope['task_family'] == 'open_set' and features != rule['task_features']:
+                continue
             rule["match_level"] = match_level(features, rule["task_features"])
-        elif _general_method(rule, records, signature, features, candidates):
+        elif (scope["task_family"] != "open_set" and applicable["task_family"] != "open_set"
+              and _general_method(rule, records, signature, features, candidates)):
             rule["match_level"] = "general"
         else:
             continue
@@ -139,6 +144,8 @@ def retrieve(snapshot, instruction, settings, *, profile=None, analysis=None, si
         return sorted((row for row in rows if row["match_similarity"] >= float(settings.get("min_similarity", .45))),
                       key=lambda row: (-row["match_similarity"], row["match_level"] != "family_operation", row[key]))
     case_rank, rule_rank = ranked(cases, "case_id"), ranked(rules, "rule_id")
+    # Keep similarity eligibility and parent fallback; prefer a known local branch.
+    case_rank.sort(key=lambda row: row.get("subclass_id") != query_subclass)
     max_cases = max(0, int(settings.get("max_cases", 3)))
     max_rules = max(0, int(settings.get("max_context_rules", 4)))
     chosen_cases = workflow_coverage(case_rank, max_cases, candidates)

@@ -17,6 +17,18 @@ class FakeVLMBackend:
     def think_json_messages(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
         self.last_usage = {"prompt_tokens": 32, "completion_tokens": 24, "total_tokens": 56}
         system = str(messages[0].get("content") or "") if messages else ""
+        if "Distill one observed editing method" in system:
+            import json
+            payload = json.loads(messages[1]["content"])
+            methods = {
+                "Reason": "Use the saved solved goal_results to specify the target state; retain unresolved goals explicitly.",
+                "GroundTarget": "Use the confirmed image role and target binding; retain ambiguity when binding is uncertain.",
+                "AssembleInput": "Keep the established edit base and use the reference only for its assigned target properties.",
+                "ConsultSkill": "Bind the observed skill instructions to the matching task risk and preserve its stated boundaries.",
+            }
+            return {"conditions": "The current task has the same observed method requirements and input roles.",
+                    "guidance": methods.get(payload["method"], "Use the supplied delivered artifact for its stated goal and keep unresolved requirements explicit."),
+                    "exceptions": "Do not apply when the required artifact or input role is missing."}
         if "Distill image-editing harness experience" in system:
             import json
             payload = json.loads(messages[1]["content"])

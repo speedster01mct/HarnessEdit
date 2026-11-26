@@ -40,25 +40,22 @@ def read_pointer(path):
 
 
 def published_asset(generator, kind="memory"):
-    """Use per-generator publication pointers, never filesystem modification order."""
+    """Prefer the shared package; legacy output pointers are a fallback only."""
+    from harnessedit.common.paths import warmup_root
+    from harnessedit.memory.layout import active_pointer
+    from harnessedit.memory.knowledge import active_knowledge
+    root = warmup_root()
+    if kind == "memory":
+        if active_pointer(root, "knowledge_active.json", generator).is_file():
+            return active_knowledge(root, generator)
+    else:
+        for name in generator_names(generator):
+            pointer = root / "routers" / name / "active.json"
+            if pointer.is_file():
+                return read_pointer(pointer)
     section = "warmup" if kind == "memory" else "routers"
     for name in generator_names(generator):
         pointer = project_path(f"outputs/{section}/{name}/active.json")
         if pointer.is_file():
             return read_pointer(pointer)
-    if kind == "memory":
-        from harnessedit.config import machine_config
-        from harnessedit.memory.layout import active_pointer
-        from harnessedit.memory.knowledge import active_knowledge
-        root = project_path(machine_config().get("paths", {}).get("warmup_root", "../edit_benchmarks/warm_up"))
-        if active_pointer(root, "knowledge_active.json", generator).is_file():
-            return active_knowledge(root, generator)
-    else:
-        from harnessedit.config import load_mapping
-        settings = load_mapping(project_path("configs/training/router.yaml"))
-        root = project_path(settings["root"])
-        for name in generator_names(generator):
-            pointer = root / "routers" / name / "active.json"
-            if pointer.is_file():
-                return read_pointer(pointer)
     return None

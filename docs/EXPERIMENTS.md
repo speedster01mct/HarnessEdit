@@ -70,9 +70,9 @@ Direct、LLM Router、MLP Router 按各自定义执行，不受该参数覆盖�
 
 默认配置：`configs/experiments/benchmarks.yaml`。四个 benchmark 的数据与抽样协议仍分别位于 `configs/benchmarks/`。
 
-Warm 设置优先读取配置中指定的 M0，然后读取 `outputs/warmup/<generator>/active.json`；也兼容旧 warm-up 包中已发布的当前生成器快照。
+Warm 设置优先读取显式参数或配置中的 M0，否则读取 `../edit_benchmarks/warm_up/memory/<generator>/knowledge_active.json`。`paths.warmup_root` 统一覆盖共享根；旧 `outputs/warmup/<generator>/active.json` 仅作回退，不遮蔽共享根的新快照。新版 Case-only 产物不自动替代有效双记忆。
 
-MLP 优先读取配置中的 checkpoint，然后读取 `outputs/routers/<generator>/active.json`。单生成器可直接覆盖路径：
+MLP 优先读取显式参数或配置中的 checkpoint，否则读取共享根的 `routers/<generator>/active.json`，最后兼容旧 `outputs/routers/<generator>/active.json`。单生成器可直接覆盖路径：
 
 ```bash
 bash scripts/run_benchmarks.sh \
@@ -95,7 +95,7 @@ bash scripts/run_benchmarks.sh \
 更换框架 VLM 后，应先在新工作区使用 9B 重新构建 warm-up，再执行本节的 MLP 训练。默认 SigLIP 编码与 MLP 训练使用 CPU；`signature_source: current` 提取新签名时仍调用四份 9B 服务。旧 27B 框架产生的签名、M0、MLP 和时延不能直接视为这次配置的结果，协议校验不会跳过。
 
 ```bash
-# 默认 train，默认 Qwen；使用已发布 M0 对应的 warm-up workspace
+# 默认 train，默认 Qwen；使用共享根或已发布 M0 对应的根
 bash scripts/train_mlp.sh
 
 # 训练 Flux 对应的 MLP
@@ -105,9 +105,9 @@ bash scripts/train_mlp.sh train --generator flux
 bash scripts/train_mlp.sh export --generator qwen_image2.1
 bash scripts/train_mlp.sh train --generator qwen_image2.1
 
-# 明确指定来源 workspace / 观测导出目录
+# 明确指定自定义 warm-up 根 / 观测导出目录
 bash scripts/train_mlp.sh train \
-  --root outputs/warmup/qwen_image2.1/my-workspace \
+  --root /path/to/custom-warmup \
   --observations /path/to/exported-observations
 
 # 用冻结 Dev 比较各路由方法
@@ -118,7 +118,7 @@ bash scripts/train_mlp.sh dev --generator qwen_image2.1
 
 默认 `signature_source: current` 会重新分析原始输入以计算 Signature，可能调用控制 VLM；`--signature-source history` 使用历史 Signature。它们都不重新生成编辑图片。各工作流缺少有效训练覆盖时会明确报错，可先按 warm-up 指南补采。
 
-成功训练后打印 checkpoint 路径，并更新 `outputs/routers/<generator>/active.json`；之后 `run_benchmarks.sh --mode mlp-router` 可省略 checkpoint。Warm-up 发布 M0 与训练 MLP 是独立操作。
+成功训练后打印 checkpoint 路径，并更新 `<warmup根>/routers/<generator>/active.json`；默认即 `../edit_benchmarks/warm_up/routers/<generator>/active.json`。之后 `run_benchmarks.sh --mode mlp-router` 可省略 checkpoint。自定义根需配置 `paths.warmup_root` 或显式传 checkpoint。Warm-up 发布 M0 与训练 MLP 是独立操作，子类和 Principle 不补造未执行 workflow 的监督标签。
 
 MLP 推理的特征缓存默认位于 `outputs/cache/router_features/<generator>/`，与冻结输入数据分开。
 

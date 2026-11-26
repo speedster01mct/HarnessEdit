@@ -1,6 +1,6 @@
 from __future__ import annotations
 import copy
-from harnessedit.common.code_identity import implementation_identity, policy_identity, generator_implementation
+from harnessedit.common.code_identity import implementation_identity, policy_identity, generator_implementation, execution_policy_identity
 
 
 def method_configuration(config, single_pass: bool = False) -> dict:
@@ -32,6 +32,8 @@ def method_configuration(config, single_pass: bool = False) -> dict:
 def execution_configuration(config, single_pass: bool = False) -> dict:
     """Only settings that can change a task's analysis, PE or generated image."""
     values = method_configuration(config, single_pass)
+    values.pop("policy_implementation", None)
+    values["execution_policy_implementation"] = execution_policy_identity()
     for key in ("routing", "exploration", "warmup", "evaluator", "benchmark_seed"):
         values["default"].pop(key, None)
     return values

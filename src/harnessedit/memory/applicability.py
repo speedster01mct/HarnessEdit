@@ -52,14 +52,14 @@ def scope_key(scope):
 
 
 def scope_match(current, historical):
-    return int(current["task_family"] != "open_set" and current["task_family"] == historical["task_family"])
+    return int(current["task_family"] == historical["task_family"])
 
 
 def rule_scope(rule, records, descriptions=None):
     descriptions = descriptions if descriptions is not None else case_descriptions(list(records.values()))
     scopes = {scope_key(record_scope(descriptions[ref])) for ref in
               dict.fromkeys(rule["support_ids"] + rule.get("counterexample_ids", []))}
-    if len(scopes) != 1 or "open_set" in scopes:
+    if len(scopes) != 1:
         return None
     return {"task_family": scopes.pop()}
 

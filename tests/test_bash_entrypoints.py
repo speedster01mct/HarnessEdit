@@ -138,11 +138,11 @@ def test_warmup_build_collects_then_distills_and_publishes(tmp_path):
     args = entry.parser().parse_args(["--dataset-root", str(source), "--output-dir", str(work)])
     with patch("harnessedit.training.runner.train", side_effect=collect), patch(
             "harnessedit.training.distilled.prepare", side_effect=distill), patch(
-            "harnessedit.training.entry.project_path", side_effect=lambda value: tmp_path / value):
+            "harnessedit.training.entry.warmup_root", return_value=tmp_path / "shared"):
         result = entry.run(args)
     assert result["status"] == "completed" and list(result["stages"]) == ["collect", "distill"]
     assert before == {str(p): digest(p.read_bytes()) for p in source.rglob("*") if p.is_file()}
-    assert read_json(tmp_path / f"outputs/warmup/{QWEN}/active.json")["path"].endswith("snapshot.json")
+    assert not (tmp_path / "outputs").exists()
 
 
 def test_old_qwen_publication_is_read_without_rewriting_assets(tmp_path):
@@ -243,7 +243,7 @@ def test_real_distillation_publishes_from_external_readonly_history(tmp_path):
         args = entry.parser().parse_args(["--stage", "distill", "--dataset-root", str(fixture.root),
             "--settings", str(fixture.settings), "--output-dir", str(work), "--source-history", str(fixture.history)])
         with patch("harnessedit.training.distilled.prepare", side_effect=lambda **kwargs: prepare(backend=CountingVLM(), **kwargs)), patch(
-                "harnessedit.training.entry.project_path", side_effect=lambda value: tmp_path / value):
+                "harnessedit.training.entry.warmup_root", return_value=tmp_path / "shared"):
             result = entry.run(args)
         snapshot = Path(result["stages"]["distill"]["snapshot"])
         records, identity = load_training_snapshot(snapshot, [])
@@ -263,13 +263,13 @@ def test_mlp_entry_publishes_generator_specific_checkpoint(tmp_path):
     atomic_json(workspace / "dataset_source.json", {"path": str(source), "generator": FLUX,
         "manifest_sha256": digest((source / "data/manifest.json").read_bytes())})
     with patch("harnessedit.training.router_entry.published_asset", return_value=None), patch(
-            "harnessedit.training.router_entry.project_path", side_effect=lambda value: tmp_path / value), patch(
+            "harnessedit.training.router_entry.warmup_root", return_value=tmp_path / "shared"), patch(
             "harnessedit.training.router_baselines.train", return_value={"checkpoint": str(checkpoint)}) as train:
         result = router_entry.main(["train", "--root", str(workspace), "--signature-source", "history"])
     assert result == 0
     assert train.call_args.kwargs["generator"] == FLUX
     assert train.call_args.kwargs["signature_source"] == "history"
-    pointer = read_json(tmp_path / f"outputs/routers/{FLUX}/active.json")
+    pointer = read_json(workspace / "routers" / FLUX / "active.json")
     assert pointer["path"] == str(checkpoint)
 
 
@@ -280,7 +280,7 @@ def test_warmup_resume_recovers_generator_and_rejects_cross_model_reuse(tmp_path
         "manifest_sha256": digest((source / "data/manifest.json").read_bytes())})
     args = entry.parser().parse_args(["--stage", "collect", "--resume", str(work)])
     with patch("harnessedit.training.runner.train", return_value={"history": "fixture"}) as collect, patch(
-            "harnessedit.training.entry.project_path", side_effect=lambda value: tmp_path / value):
+            "harnessedit.training.entry.warmup_root", return_value=tmp_path / "shared"):
         result = entry.run(args)
     assert result["generator"] == FLUX and collect.call_args.kwargs["generator"] == FLUX
     args.generator = QWEN

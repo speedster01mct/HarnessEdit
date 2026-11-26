@@ -89,7 +89,8 @@ def render_context(snapshot, instruction, settings, *, profile=None, analysis=No
         from harnessedit.registries import WORKFLOW_IDS
         ordered = [*primary.values(), *extra][:len(WORKFLOW_IDS)]
         pairs, omitted_pairs = comparisons_view([records[row["trajectory_id"]] for row in ordered])
-        return {"case_id": case["case_id"], "instruction": short(case["instruction"]),
+        return {"case_id": case["case_id"], "subclass_id": case.get("subclass_id"),
+                "instruction": short(case["instruction"]),
                 "applicability": task_scope(case["profile"]),
                 "task_features": record_features(case["observations"][0]),
                 "match_level": case["match_level"],

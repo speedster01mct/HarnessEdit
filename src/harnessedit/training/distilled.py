@@ -21,7 +21,6 @@ from harnessedit.memory.distillation import (
     distill,
     implementation,
     reuse_extraction,
-    reuse_merge_calls,
     reuse_distillation_calls,
 )
 from harnessedit.memory.knowledge import (
@@ -34,7 +33,7 @@ from harnessedit.memory.knowledge import (
     memory_coverage,
 )
 from harnessedit.memory.trajectory_store import historical_source, import_history
-from harnessedit.serving.pool import file_lease, pool_path, resolve_groups, resolve_vlm_groups
+from harnessedit.serving.pool import file_lease, resolve_groups, resolve_vlm_groups
 import harnessedit.training.dataset as dataset
 from harnessedit.memory.layout import model_folder, active_pointer
 
@@ -46,109 +45,127 @@ from harnessedit.memory.layout import model_folder, active_pointer
 def prepare(*, settings_path="configs/training/warmup.yaml", config_dir="configs", dataset_root=None,
             source_history=None, service_groups=None, dry_run=False, backend=None, reuse_knowledge=None,
             reuse_extract=None, resume_distill=None, generator=None):
-    if sum(bool(value) for value in (reuse_knowledge, reuse_extract, resume_distill)) > 1:
-        raise ValueError("Choose only one of --reuse-knowledge, --reuse-extract and --resume-distill")
+    """Mutable request cache and immutable, content-identified published snapshots."""
+    from harnessedit.common.paths import warmup_root
+    from harnessedit.memory.categories import build_case_index
+    from harnessedit.memory.distill_protocol import PROTOCOL, observed_methods
+    from types import SimpleNamespace
+    import shutil
+
+    if sum(bool(v) for v in (reuse_knowledge, reuse_extract, resume_distill)) > 1:
+        raise ValueError("Choose one of --reuse-knowledge, --reuse-extract and --resume-distill")
     settings = load_mapping(project_path(settings_path))
-    root = project_path(dataset_root or settings["dataset_root"])
+    root = project_path(dataset_root) if dataset_root else warmup_root(settings)
     _, data = dataset.load_dataset(root)
     base = load_project_config(project_path(config_dir), generator=generator or settings.get("generator"))
     model_id = base.default["generator"]["name"]
     source = project_path(source_history) if source_history else None
-    if source is None and not (model_folder(root, "memory", model_id) / "collection_active.json").is_file() and active_pointer(root, "knowledge_active.json", model_id).is_file():
-        published = read_json(active_knowledge(root, model_id).parent / "manifest.json")
-        reference = published["source_history"]
+    if source is None and not active_pointer(root, "collection_active.json", model_id).is_file() and active_pointer(root, "knowledge_active.json", model_id).is_file():
+        reference = read_json(active_knowledge(root, model_id).parent / "manifest.json")["source_history"]
         source = project_path(reference) if reference.startswith("/") else inside(root, reference)
     history = historical_source(root, source, model_id)
     records, audit = import_history(root, history)
-    models = {r.get("generation_context", {}).get("generator_model") for r in records}
-    models.discard(None)
     expected = base.generators[model_id]["model"]
-    if models and {Path(value).name for value in models} != {Path(expected).name}:
-        raise ValueError(f"Train history generators {sorted(models)} do not match selected {expected}; select the source generator explicitly")
+    models = {Path(r["generation_context"]["generator_model"]).name for r in records
+              if r.get("generation_context", {}).get("generator_model")}
+    if models and models != {Path(expected).name}:
+        raise ValueError(f"Train history generators {sorted(models)} do not match selected {expected}")
     options = distillation_settings(base.default)
     options.update(normalize_distillation_settings(settings.get("distillation", {})))
     reused = copy.deepcopy(load_knowledge(project_path(reuse_knowledge))) if reuse_knowledge else None
-    if reused:
+    if reused is not None:
         validate_rules(reused["rules"], records)
         reused["identity"] = digest(reused["rules"])
     extraction = reuse_extraction(project_path(reuse_extract), records) if reuse_extract else None
-    previous_run = (reuse_distillation_calls(project_path(resume_distill), records) if resume_distill else
-                    reuse_merge_calls(project_path(reuse_extract)) if reuse_extract else None)
+    previous = reuse_distillation_calls(project_path(resume_distill), records) if resume_distill else None
     model = base.default["signature_llm"]["model"]
-    backend_identity = {key: value for key, value in _backend_config(base, options).items()
-                        if key not in {"base_url", "api_key_env", "api_key"}}
-    identifier = digest({"records": records, "data": data, "backend": backend_identity,
+    backend_identity = {k: v for k, v in _backend_config(base, options).items()
+                        if k not in {"base_url", "api_key_env", "api_key"}}
+    identifier = digest({"records": records, "dataset": data, "backend": backend_identity,
                          "options": options, "prompt": SYSTEM, "implementation": implementation(),
-                         "reused_knowledge": reused["identity"] if reused else None,
-                         "reused_extract": extraction["identity"] if extraction is not None else None,
-                         "reused_merge": digest(previous_run) if previous_run else None})[:24]
-    folder = model_folder(root, "memory", model_id) / "distilled" / identifier
-    summary = {**audit, "distillation_id": identifier, "snapshot": str(folder / "snapshot.json"),
+                         "reused_knowledge": reused["identity"] if reused is not None else None,
+                         "reused_extract": extraction["identity"] if extraction is not None else None})[:24]
+    work = model_folder(root, "memory", model_id) / "requests" / identifier
+    summary = {**audit, "distillation_id": identifier, "request_dir": str(work),
                "mode": "distill_only", "generator_calls": 0, "judge_calls": 0}
+    if previous:
+        summary["resume_cache_candidates"] = len(previous["entries"])
     if extraction is not None:
         summary["reused_extract_chunks"] = len(extraction["outputs"])
-        summary["merge_cache_candidates"] = len(previous_run["entries"]) if previous_run else 0
-    if resume_distill:
-        summary["resume_distill"] = str(project_path(resume_distill))
-        summary["resume_cache_candidates"] = len(previous_run["entries"]) if previous_run else 0
     if dry_run:
         return {**summary, "status": "dry_run", "model_calls": 0}
     if not any(r["valid"] for r in records):
-        raise ValueError("No observed valid Train scores; inspect the chosen history; no generation was started")
+        raise ValueError("No observed valid Train scores; inspect history; no generation was started")
     with file_lease(model_folder(root, "memory", model_id) / ".distillation.lock", label="Warm-up experience distillation"):
-        existed = (folder / "knowledge.json").is_file()
-        if existed:
-            knowledge, metadata = load_knowledge(folder / "knowledge.json"), read_json(folder / "manifest.json")
-            if (digest((folder / "knowledge.json").read_bytes()) != metadata["knowledge_sha256"]
-                    or digest((folder / "trajectories.jsonl").read_bytes()) != metadata.get("trajectories_sha256",
-                        digest("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records).encode()))):
-                raise ValueError("published experience assets changed")
-        elif reused:
+        atomic_text(work / "trajectories.jsonl", "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+        if reused is not None:
             knowledge = reused
-            metadata = {"identity": reused["identity"], "usable": True, "dev_evaluated": False,
-                        "principles_reused": True, "costs": {},
-                        "knowledge_sha256": digest(json.dumps(knowledge, ensure_ascii=False, indent=2).encode() + b"\n")}
-            atomic_text(folder / "trajectories.jsonl", "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-            atomic_json(folder / "manifest.json", metadata)
-            atomic_json(folder / "knowledge.json", knowledge)
+            atomic_json(work / "knowledge.json", knowledge)
+            atomic_json(work / "case_index.json", build_case_index(records))
+            metadata = {"usable": True, "principles_ready": bool(knowledge["rules"]),
+                "principles_reused": True, "technical_status": "ready" if knowledge["rules"] else "case_only",
+                "costs": {}, "dev_evaluated": False, "deferred_groups": [],
+                "knowledge_sha256": digest((work / "knowledge.json").read_bytes())}
         else:
-            backends = None
-            if backend is None:
+            clients = None
+            finished = ((work / "knowledge.json").is_file() and (work / "manifest.json").is_file()
+                        and not read_json(work / "manifest.json").get("deferred_groups"))
+            if backend is None and extraction is None and not finished and any(observed_methods(r) for r in records):
                 selection = service_groups or settings["experiment"].get("service_groups", "auto")
                 groups = resolve_vlm_groups(selection, model=model)
-                backends = {group: distillation_backend(base, group, options) for group in groups}
-                backend = backends[groups[0]]
-                print(f"[warmup/distill] vlms={len(backends)} selection={selection} "
-                      f"discovery={'manifest' if pool_path().is_file() else 'health' if selection == 'auto' else 'explicit'} "
-                      f"workers={','.join(f'{group}@{client.spec.base_url}' for group, client in backends.items())}", flush=True)
-            atomic_text(folder / "trajectories.jsonl", "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-            knowledge, metadata = distill(records, backend, folder, options, backends=backends,
-                                         extraction=extraction, previous_run=previous_run)
-        if extraction is not None:
-            metadata["extract_source"] = {"path": str(project_path(reuse_extract).relative_to(root))
-                if project_path(reuse_extract).is_relative_to(root) else str(project_path(reuse_extract)),
-                "identity": extraction["identity"], "chunks": len(extraction["outputs"])}
-        if resume_distill:
-            metadata["resume_source"] = {"path": str(project_path(resume_distill)),
-                "identity": previous_run["identity"] if previous_run else None,
-                "cache_candidates": len(previous_run["entries"]) if previous_run else 0}
-        metadata.update(dataset=data, source_audit=audit, distillation_id=identifier,
-            technical_status="ready", dev_status="evaluated" if metadata.get("dev_evaluated") else "unvalidated",
-            memory_partition="task_family", categories=memory_coverage(records, knowledge["rules"]),
+                clients = {g: distillation_backend(base, g, options) for g in groups}
+                backend = clients[groups[0]]
+                print(f"[warmup/distill] vlms={len(clients)} model={model} protocol={PROTOCOL}", flush=True)
+            cached_model = read_json(work / "request.json").get("model", model) if finished and (work / "request.json").is_file() else model
+            backend = backend or SimpleNamespace(name=cached_model)
+            knowledge, metadata = distill(records, backend, work, options, backends=clients,
+                                         extraction=extraction, previous_run=previous)
+        metadata.update(dataset=data, source_audit=audit, request_id=identifier,
+            memory_partition="task_family", protocol=PROTOCOL, dev_status="unvalidated",
+            categories=memory_coverage(records, knowledge["rules"]),
             max_rules_per_family=options.get("max_rules_per_family", 18),
             source_history=audit["history"], distiller_model=model,
             source_generator=audit.get("source_generator") or {"id": model_id, "model": expected, "revision": "unknown"},
             source_input_hashes=sorted({v for r in records for v in r["input_hashes"]}),
-            source_task_ids=sorted({r["task_id"] for r in records}))
-        metadata["trajectories_sha256"] = digest((folder / "trajectories.jsonl").read_bytes())
+            source_task_ids=sorted({r["task_id"] for r in records}), generator_calls=0, judge_calls=0)
+        if resume_distill:
+            metadata["resume_source"] = str(project_path(resume_distill))
+        if extraction is not None:
+            metadata["extract_source"] = {"path": str(project_path(reuse_extract)), "identity": extraction["identity"],
+                                          "chunks": len(extraction["outputs"])}
+            metadata["reused_extract_costs"] = extraction["costs"]
+            atomic_json(work / "extraction.json", extraction)
+        metadata["trajectories_sha256"] = digest((work / "trajectories.jsonl").read_bytes())
+        metadata["case_index_sha256"] = digest((work / "case_index.json").read_bytes())
+        log = work / "distillation.jsonl"
+        publication = digest({"request": identifier, "knowledge": knowledge["identity"],
+                              "metadata": metadata, "log": digest(log.read_bytes()) if log.is_file() else None})[:24]
+        folder = model_folder(root, "memory", model_id) / "distilled" / publication
+        existed = (folder / "snapshot.json").is_file()
+        for name in ("knowledge.json", "trajectories.jsonl", "case_index.json", "request.json", "distillation.jsonl", "extraction.json"):
+            src, dst = work / name, folder / name
+            if src.is_file():
+                if dst.is_file() and dst.read_bytes() != src.read_bytes():
+                    raise ValueError(f"published experience asset changed: {dst}")
+                if not dst.is_file():
+                    folder.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(src, dst)
+        metadata["distillation_id"] = publication
         metadata["snapshot_id"] = write_snapshot(folder / "snapshot.json", trajectories=folder / "trajectories.jsonl",
-                                                 knowledge=folder / "knowledge.json")
+            knowledge=folder / "knowledge.json", case_index=folder / "case_index.json")
+        if (folder / "manifest.json").is_file() and read_json(folder / "manifest.json") != metadata:
+            raise ValueError("published experience metadata changed")
         atomic_json(folder / "manifest.json", metadata)
-        atomic_json(model_folder(root, "memory", model_id) / "knowledge_active.json", {"snapshot": (folder / "snapshot.json").relative_to(root).as_posix(),
-            "snapshot_sha256": digest((folder / "snapshot.json").read_bytes()), "identity": metadata["snapshot_id"]})
-    print(f"[warmup/distill] status={'reused' if existed else 'published'} observations={len(records)} "
-          f"valid={audit['valid_scores']} rules={len(knowledge['rules'])} generator_calls=0 judge_calls=0", flush=True)
-    return {**summary, "status": "reused" if existed else "published", "rules": len(knowledge["rules"])}
+        if knowledge["rules"]:
+            atomic_json(model_folder(root, "memory", model_id) / "knowledge_active.json", {
+                "snapshot": (folder / "snapshot.json").relative_to(root).as_posix(),
+                "snapshot_sha256": digest((folder / "snapshot.json").read_bytes()), "identity": metadata["snapshot_id"]})
+    status = "reused" if existed else "published" if knowledge["rules"] else "case_only"
+    print(f"[warmup/distill] status={status} observations={len(records)} rules={len(knowledge['rules'])} "
+          f"deferred={len(metadata.get('deferred_groups', []))} generator_calls=0 judge_calls=0", flush=True)
+    return {**summary, "status": status, "technical_status": metadata["technical_status"],
+            "snapshot": str(folder / "snapshot.json"), "rules": len(knowledge["rules"]),
+            "deferred_groups": metadata.get("deferred_groups", [])}
 
 
 def validate_dev(*, settings_path="configs/training/warmup.yaml", config_dir="configs", dataset_root=None,
@@ -166,7 +183,8 @@ def validate_dev(*, settings_path="configs/training/warmup.yaml", config_dir="co
     methods = ("cold-frozen",
         *(("cold-rerank",) if settings["dev"].get("empty_memory_rerank", False) else ()),
         *(names[value] for value in variants))
-    root = project_path(dataset_root or settings["dataset_root"])
+    from harnessedit.common.paths import warmup_root
+    root = project_path(dataset_root) if dataset_root else warmup_root(settings)
     splits, data = dataset.load_dataset(root)
     base = load_project_config(project_path(config_dir), generator=generator or settings.get("generator"))
     model_id = base.default["generator"]["name"]

@@ -236,7 +236,7 @@ def train(*, settings_path="configs/training/warmup.yaml", config_dir="configs",
                 judge_only=judge_only, sample_indices=indices)
             status = partition.finish(folder, child, rows)
         return {**summary, "status": "collected", "collection": status,
-                "next": "combine both parts under this history, then run --distill-only --source-history HISTORY"}
+                "next": "combine both parts under this history, then run scripts/run_warmup.sh --stage distill --source-history HISTORY"}
     if dry_run:
         return {**summary, "status": "dry_run", "model_calls": 0}
     with file_lease(model_folder(root, "history", model_id) / ".training.lock", label="independent Harness training"):

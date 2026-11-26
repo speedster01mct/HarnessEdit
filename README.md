@@ -19,11 +19,14 @@ cd /home1/mct/ThinkwIMG/harnessedit
 | 运行配置 | `configs/runtime/` |
 | Case 输入 | 优先 `../EditRouter/cases/`，其次 `examples/cases/` |
 | Benchmark 数据 | `../edit_benchmarks/`，各库位置见 `configs/benchmarks/` |
-| Warm-up 冻结数据 | `../edit_benchmarks/warm_up/` |
+| Warm-up 冻结数据 | `../edit_benchmarks/warm_up/data/` |
+| Warm-up history / memory | `../edit_benchmarks/warm_up/history/`、`memory/`，按生成器隔离 |
 | 模型权重 | `../models/` |
-| 新运行产物 | `outputs/` |
+| Benchmark / baseline 产物 | `outputs/` |
 
 默认路径相对于项目根目录解析；命令行显式相对路径按调用时的工作目录解析。可以从其他目录通过脚本绝对路径运行。`configs/local.yaml` 可配置本机权重、数据根目录和服务端点，模板见 `configs/local.example.yaml`。Benchmark 根目录也可通过 `EDITROUTER_BENCHMARKS_ROOT` 覆盖。
+
+Warm-up 默认在共享根内保存并复用 history、双记忆和 MLP，`paths.warmup_root` 可统一覆盖。distill 只使用 9B 在任务大类内浓缩 Principle，不调用 27B 审查；格式异常局部修复或暂缓，不中断其他组。命令和旧 history 迁移见 [Warm-up 指南](docs/WARMUP.md)。
 
 两个常用生成器参数为 `qwen_image2.1` 和 `flux`。默认 Qwen-Image-2.1；Flux 对应 FLUX.2-klein-9B。旧 `qwen_image_edit_local` 在读取配置与旧发布资产时兼容；新运行使用新名称。
 

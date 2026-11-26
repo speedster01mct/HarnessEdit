@@ -28,6 +28,14 @@ def policy_identity() -> str:
 
 
 @lru_cache(maxsize=1)
+def execution_policy_identity() -> str:
+    """Keep editing/selection changes, excluding offline distillation machinery."""
+    return _code_identity(("router",), tuple("memory/" + name for name in (
+        "context.py", "retrieval.py", "preference.py", "similarity.py", "applicability.py",
+        "knowledge.py", "readonly.py", "trajectory_store.py", "categories.py")))
+
+
+@lru_cache(maxsize=1)
 def package_identity() -> str:
     """Bind a new study directory to the complete installed implementation."""
     return _code_identity((".",), ())

@@ -96,4 +96,4 @@ def collect(*, workflow, sample_ids=(), limit=16, settings_path="configs/trainin
         else:
             atomic_json(folder / "summary.json", {"trials": len(rows), "valid": sum(r.get("judge_valid", False) for r in rows)})
     return {"status": "collected", "history": str(folder), "trials": len(rows), **subset,
-            "next": "run_warmup.sh --distill-only with the original source history to include supplements"}
+            "next": "run_warmup.sh --stage distill with the original source history to include supplements"}

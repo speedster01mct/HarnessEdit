@@ -81,10 +81,11 @@ routing:
     min_similarity: 0.45  # Within a task family; operation, input mode and demand tags are soft features.
     distillation:
       max_rules_per_family: 18
-      max_rules_per_call: 8
+      subclass_min_sources: 2  # Input-source groups, never repeated seeds/outcomes.
+      max_rules_per_call: 8  # Legacy reader bound; new protocol returns zero or one method.
       chunk_bytes: 24000
       max_tokens: 4096
-      max_retries: 1
+      max_retries: 1  # One local repair; remaining format errors defer only that group.
       timeout_seconds: 600
   signature_axis_weights:
     target_grounding_need: 1.0

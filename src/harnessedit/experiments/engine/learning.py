@@ -12,6 +12,7 @@ from harnessedit.memory.knowledge import load_snapshot, write_snapshot, distilla
 from harnessedit.memory.trajectory_store import observation
 from harnessedit.router.workflow_plan import PRIMARY
 from harnessedit.memory.backends import distillation_backend
+from harnessedit.memory.categories import build_case_index
 
 
 def current_snapshot(memory):
@@ -89,14 +90,19 @@ def commit_batch(rows, *, experiment, memory, base, group, objective, weights, g
                           "seconds_share": learning_seconds / len(rows)})
             atomic_json(path, payload)
     published = folder / "snapshot.json"
+    index = folder / 'case_index.json'
+    if not index.is_file():
+        atomic_json(index, build_case_index(records + new, min_sources=options.get('subclass_min_sources', 2)))
     snapshot_id = write_snapshot(published, trajectories=folder / "trajectories.jsonl",
-        knowledge=folder / "knowledge.json" if child is not parent else None, parent=initial, root=memory)
+        knowledge=folder / "knowledge.json" if child is not parent else None, parent=initial, root=memory,
+        case_index=index)
     atomic_json(folder / "batch.json", {"parent": snapshot.identity, "snapshot_id": snapshot_id, "knowledge": child["identity"],
         "tasks": tasks, "probes": [r["result_path"] for r in probes], "costs": costs,
         "learning_seconds": learning_seconds, "commit_wall_seconds": time.perf_counter() - started,
         "learning_calls": learning_calls, "learning_cost_included": False,
         "final_batch": final, "error": error or None,
-        "status": "updated" if child is not parent else "unchanged"})
+        "status": "updated" if child is not parent else "unchanged",
+        "technical_status": metadata.get('technical_status'), "deferred_groups": metadata.get('deferred_groups', [])})
     detail(f"[experience/update] tasks={len(rows)} observations={len(new)} snapshot={snapshot_id[:12]} "
           f"knowledge={child['identity'][:12]} principles={'failed' if error else 'updated' if child is not parent else 'unchanged'}", flush=True)
     return {"snapshot": published.relative_to(memory).as_posix(), "snapshot_sha256": digest(published.read_bytes()),

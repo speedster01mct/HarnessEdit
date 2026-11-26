@@ -1,121 +1,145 @@
 # 独立跑 Warm-up
 
-入口：`bash scripts/run_warmup.sh`。默认完整构建 M0：采集 Train 观测 → 保存 Case → 提炼 Principle → 发布有效双记忆快照。完成后不自动跑 benchmark，也不自动训练 MLP。
+入口：`bash scripts/run_warmup.sh`。默认执行 Train 采集 → 保存 Case → 类内提炼 Principle → 发布 M0。不会自动训练 MLP、跑 Dev 或 benchmark。
 
-## 数据、服务与默认路径
+## 服务与默认路径
 
-默认冻结输入包为 `../edit_benchmarks/warm_up/`，其中应有 `data/manifest.json`、Train/Dev 划分、图片及原始任务。配置见 `configs/training/warmup.yaml`。
+默认共用 `../edit_benchmarks/warm_up/`，其中应已有冻结输入 `data/manifest.json`、Train/Dev 划分、图片和任务。配置位于 `configs/training/warmup.yaml`；本机根目录可通过 `configs/local.yaml` 的 `paths.warmup_root` 统一覆盖。
 
-先启动所选生成器的普通服务并保持终端运行：
-
-统一八卡分配为 GPU 0–3：四份 Qwen3.5-9B；GPU 4–5：两份 Qwen3.8-27B Judge；GPU 6–7：两份生成器。`build`、`collect`、`distill`、`dev` 均沿用此服务配置，不为阶段切换更换主模型或 GPU 划分。`distill` 只调用 9B，不会执行生成或评分；另外两类服务可以保持驻留。
+GPU 0–3 加载四份 Qwen3.5-9B，4–5 加载两份 Qwen3.8-27B Judge，6–7 加载两份所选生成器。先启动服务并保持终端运行：
 
 ```bash
-bash scripts/serve.sh --generator qwen_image2.1
+bash scripts/serve.sh --generator flux
 ```
 
-随后在另一终端运行：
+随后在另一终端执行：
 
 ```bash
-# 默认 Qwen，完整构建 M0
-bash scripts/run_warmup.sh
-
-# 为 Flux 独立构建 M0；先确保当前服务是 Flux
+# Flux 完整 collect → distill
 bash scripts/run_warmup.sh --generator flux
 
-# 预览数据与采集预算，不调用模型或写输出
-bash scripts/run_warmup.sh --dry-run
+# 默认生成器为 Qwen-Image-2.1；需对应的生成器服务
+bash scripts/run_warmup.sh
+
+# 预览数据与预算，不调用模型、不创建产物
+bash scripts/run_warmup.sh --generator flux --dry-run
 ```
 
-不同生成器分别采集、评分和发布。默认输出工作区为 `outputs/warmup/<generator>/<时间标识>/`。工作区通过 `dataset_source.json` 引用原始冻结数据并校验 manifest 哈希，原始数据包不被移动、修改或写入训练产物。
-
-```bash
-# 指定输入与可读工作区名称
-bash scripts/run_warmup.sh \
-  --dataset-root /path/to/frozen-warmup-package \
-  --output-dir outputs/warmup/qwen_image2.1/my-workspace
-```
-
-所有阶段复用同一份冻结数据和生成器身份。默认配置会对覆盖任务尝试多个 workflow，保存真实输出和有效 Judge 结果；不会把无效评分补成质量证据。
-
-任务分析、PE、内部 Verify 和 Principle 蒸馏调用 Qwen3.5-9B；原子评分规则编译、Train / Dev 评分和质量反馈调用独立 Qwen3.8-27B。Case 与 Principle 的职责不变。模型默认目录与独立路径覆盖见 [README](../README.md#启动服务)。
-
-本次更换了框架 VLM，旧 27B 框架的工作区不应直接恢复为新配置。请新建工作区重新采集与提炼，再训练对应的 MLP；保留已有只读历史资产及其真实身份。
-
-显式恢复工作区时可以省略生成器，脚本从工作区恢复；若同时指定了不同的生成器，会在执行前报错。
+**distill 只调用框架 9B**，不生成图片、不评分，也不增加 27B 规则审查。27B 只负责 collect / Dev 的既有质量评分；另外两类服务可在 distill 时保持驻留。模型路径覆盖见 [README](../README.md#启动服务)。
 
 ## 分阶段执行
 
 | `--stage` | 行为 |
 |---|---|
-| `build`，默认 | 采集 Train，再提炼并发布 M0 |
-| `collect` | 只采集并保存观测，不提炼 Principle |
-| `distill` | 从已有观测提炼并发布，不重新生成图片或评分 |
-| `dev` | 用冻结 Dev 验证已有 M0，不用于替代 Train 采集 |
+| `build`，默认 | 采集 Train，再提炼并发布 |
+| `collect` | 只采集并保存观测 |
+| `distill` | 读取已有 Train history，提炼和发布 |
+| `dev` | 独立验证已发布 M0，不写入训练记忆 |
 
 ```bash
-# 先采集
-bash scripts/run_warmup.sh --stage collect \
-  --output-dir outputs/warmup/qwen_image2.1/my-workspace
-
-# 再从同一工作区提炼
-bash scripts/run_warmup.sh --stage distill \
-  --resume outputs/warmup/qwen_image2.1/my-workspace
-
-# 不填工作区时，distill 使用当前生成器最近记录的工作区
-bash scripts/run_warmup.sh --stage distill
-
-# Dev 使用当前生成器已发布 M0 所在工作区
-bash scripts/run_warmup.sh --stage dev
+bash scripts/run_warmup.sh --generator flux --stage collect
+bash scripts/run_warmup.sh --generator flux --stage distill
+bash scripts/run_warmup.sh --generator flux --stage dev
 ```
 
-`--source-history /path/to/history` 可为提炼指定已有历史；`--reuse-extract` 复用完成的提炼候选，`--resume-distill` 恢复部分提炼记录。复用仍校验数据、引用与资产身份。
+省略路径时，collect 写共享根的 `history/<generator>/`，distill 从同一根的 `collection_active.json` 找已有 history，memory 写同一根的 `memory/<generator>/`。共享根可同时保存两个生成器，使用 Flux 时每次带上 `--generator flux`。内部 Flux 目录名为 `flux2_klein_9b`。
 
-## 采集中断、补采和两机分片
+需要自定义数据或产物位置时：
 
 ```bash
-# 恢复当前采集或完整构建
-bash scripts/run_warmup.sh --resume outputs/warmup/qwen_image2.1/my-workspace
+bash scripts/run_warmup.sh --generator flux \
+  --dataset-root /path/to/frozen-warmup-package \
+  --output-dir /path/to/custom-warmup
 
-# 为 MLP 覆盖补采某个 workflow；sample-id 可重复
-bash scripts/run_warmup.sh --stage collect \
-  --resume outputs/warmup/qwen_image2.1/my-workspace \
+bash scripts/run_warmup.sh --generator flux --stage distill \
+  --resume /path/to/custom-warmup
+```
+
+`--dataset-root` 选择冻结输入；`--output-dir` 选择整个产物根，内部仍分 history / memory。两者不同会记录数据来源及哈希，不复制图片或划分。自定义产物根需在后续步骤继续通过 `--resume`、MLP 的 `--root` 或 benchmark 的 `--memory` 指定，也可将它配置为 `paths.warmup_root`。
+
+旧版单生成器工作区的 `--resume` 可以恢复其生成器；新版共享根不绑定唯一生成器。真实模型、数据和执行协议校验仍然保留，更换框架 VLM 后不能将旧框架结果当成新配置的实验结果。
+
+## Case 与 Principle 如何构建
+
+Case 按原指令与有序输入图像归并，同任务的多 workflow 结果保留在一起。初始化七个 task family 和 `open_set`；类内以操作、输入模式和需求组织子类，不使用得分或最佳 workflow 划分类别。同一特征至少有两个独立来源才建立子类；稀疏 Case 仍留在父类参与检索。阈值为 `routing.experience.distillation.subclass_min_sources`，最小值为 2。旧 history 缺少 source group 时，保守使用首张输入图像身份区分来源。
+
+Principle 在父类内，从实际执行的方法和兼容来源组织证据，可跨相关子类总结。9B 每次只输出 `conditions`、`guidance`、`exceptions` 三个文字字段；ID、引用数组、类别和统计由 Python 生成。没有足够方法信息时允许返回空 guidance，保留 Case。
+
+Python 对同一方法、条件、边界和来源的重复项归并证据，每类最多保留 18 条。不再进行独立 LLM merge、删除指令或数量收敛循环。已知的工作流越权、ConsultSkill 产生 bbox、修改 seed / steps 等建议会被拒绝；Principle 仍只能指导已选工作流允许的执行。
+
+## 格式异常、恢复与旧运行迁移
+
+普通字段或契约错误默认局部修复一次，仍失败则将该组记为 `deferred`，继续其他组。恢复时只补 deferred 组，已成功组不重新调用。正常空结果记为 `empty`；缺字段、截断或解析失败不会被当作空经验。服务断连、文件损坏等系统故障仍明确报错。
+
+| `technical_status` | 含义 |
+|---|---|
+| `ready` | 提炼完成，有有效 Principle |
+| `ready_with_warnings` | 有有效 Principle，部分组 deferred；可发布，清单记录未完成范围 |
+| `case_only` | Case 已保存，尚无有效 Principle；不替换已有有效 M0 |
+
+标准双记忆实验不会将新版 Case-only 快照静默当成完整 M0。状态只表示构建情况，方法价值仍需独立 Dev 检查。
+
+```bash
+# 相同输入与配置下再次执行，复用成功组并重试 deferred
+bash scripts/run_warmup.sh --generator flux --stage distill
+
+# 读取旧 history，新 memory 默认写共享根；不重生成或重评 Train
+bash scripts/run_warmup.sh --generator qwen_image2.1 --stage distill \
+  --source-history /path/to/old/history/qwen_image2.1/collection-id \
+  --resume-distill /path/to/old/memory/qwen_image2.1/distilled/distillation-id
+```
+
+新版分组和响应协议为 `family_methods_v2`。旧 `extract-52` 不再对应固定的新组；`--resume-distill` 会核对轨迹、模型和组身份，只复用兼容响应，其余重新做 9B 文字浓缩。旧 history、日志和已发布快照保持原字节。`--reuse-extract` 可显式导入完整、可验证的旧提取候选，不执行旧 merge；不完整旧日志应使用 `--resume-distill`。
+
+若显式 `--resume /旧工作区`，新产物也写该工作区。要写回默认共享目录，使用上面的 `--source-history` / `--resume-distill`，省略 `--resume`。
+
+## 补采与两机分片
+
+```bash
+# 定向补采；sample-id 可重复
+bash scripts/run_warmup.sh --generator flux --stage collect \
   --workflow EvidencePE --sample-id train-example-001
+
+# 两端使用相同的共享产物根
+bash scripts/run_warmup.sh --generator flux --stage collect --part part1
+bash scripts/run_warmup.sh --generator flux --stage collect --part part2
 ```
 
-EvidencePE 补采需要可用搜索配置。缺少样本时可不传 `--sample-id`，由既有补采逻辑在 `--limit` 范围内选择。
+EvidencePE 需要有效搜索配置。两机需相同代码、冻结数据、配置和目录布局；独立机器采集后需合并 part 历史，再对共同父 history 执行 distill。分片不会自动发布完整 M0。先完成一端的工作区初始化，再启动另一端。
 
-两机采集仍支持：
-
-```bash
-bash scripts/run_warmup.sh --stage collect --part part1 --output-dir outputs/warmup/qwen_image2.1/shared
-bash scripts/run_warmup.sh --stage collect --part part2 --output-dir outputs/warmup/qwen_image2.1/shared
-```
-
-先在一端创建工作区并开始采集，再启动另一端。两端需要相同代码、冻结数据、配置和共同工作区布局；独立机器上采集后需合并两份 part 历史，再对共同父 history 执行 distill。分片阶段不会自动发布为完整 M0。
-
-## 发布与后续使用
-
-工作区主要包含：
+## 发布目录与后续使用
 
 ```text
-<workspace>/
-  dataset_source.json
-  history/<generator>/<collection-id>/
-  memory/<generator>/distilled/<distillation-id>/
-    snapshot.json
-    trajectories.jsonl
-    knowledge.json
-    manifest.json
+../edit_benchmarks/warm_up/
+  data/...                                  # 原有冻结输入
+  history/<generator>/<collection_id>/       # 编辑、评分和 trace
+  memory/<generator>/
+    collection_active.json                  # 当前采集来源
+    knowledge_active.json                   # 当前有效 M0
+    requests/<request_id>/                  # 可恢复缓存
+      groups/<group_id>.json
+      progress.json
+      distillation.jsonl
+      ...
+    distilled/<publication_id>/             # 内容标识的不可变快照
+      snapshot.json
+      trajectories.jsonl
+      case_index.json
+      knowledge.json
+      manifest.json
+      request.json
+      distillation.jsonl
+  routers/<generator>/active.json           # 独立训练后的 MLP 指针
+  validation/<generator>/...                # 独立 Dev 结果
 ```
 
-构建成功后更新 `outputs/warmup/<generator>/active.json`，指向通过校验的 M0；`latest.json` 记录当前工作区。提炼失败时不替换已发布的有效 M0。
+每组立即保存结果；manifest 记录类别覆盖、完成/空/暂缓组数、模型、来源和实际调用成本。可变请求缓存与发布快照分离，补齐 deferred 后发布新快照，不改旧快照。只有含有效 Principle 的快照才原子更新 `knowledge_active.json`。
 
-之后可以省略 `--memory`：
+之后可以省略 `--memory`，benchmark 优先发现共享根内所选生成器的 M0，旧 `outputs/warmup` 发布指针仅作兼容回退：
 
 ```bash
-bash scripts/run_benchmarks.sh --benchmark risebench --mode warm-frozen
-bash scripts/run_benchmarks.sh --benchmark risebench --mode warm-online-quality warm-online-full
+bash scripts/run_benchmarks.sh --generator flux --benchmark risebench --mode warm-frozen
+bash scripts/train_mlp.sh train --generator flux
 ```
 
-M0 是 Case / Principle 双记忆，与 MLP checkpoint 分开。需要 MLP Router 时，再执行 [实验指南](EXPERIMENTS.md) 中的 `bash scripts/train_mlp.sh`。Warm-Online 在本次实验内维护独立副本，保留已发布 M0。
+MLP 从实际执行与评分形成标签；子类和 Principle 不补造缺失标签。Warm-Online 在实验内维护独立副本，保留已发布 M0。更多设置见 [实验指南](EXPERIMENTS.md)。

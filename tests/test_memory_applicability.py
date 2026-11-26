@@ -15,7 +15,7 @@ from harnessedit.memory.applicability import (
     scope_match,
     match_level,
 )
-from harnessedit.memory.distillation import distill, extraction_batches, reuse_extraction
+from harnessedit.memory.distillation import distill, extraction_batches, reuse_distillation_calls
 from harnessedit.memory.knowledge import (
     MemorySnapshot,
     write_snapshot,
@@ -175,13 +175,14 @@ class CategoryMemoryTests(unittest.TestCase):
         legacy["profile"]["operation_group"] = "modify"
         self.assertEqual(record_scope(current), record_scope(legacy))
 
-    def test_extract_merge_and_capacity_are_per_category_and_reusable(self):
+    def test_method_groups_and_capacity_are_per_category_and_reusable(self):
         rows = [record("object", "red target"), record("portrait", "red portrait")]
         rows[1]["profile"]["task_family"] = "portrait_edit"
         batches = extraction_batches(rows, {"chunk_bytes": 24000})
         self.assertEqual(len(batches), 2)
         self.assertTrue(all(len({scope_key(packet["applicability"]) for packet in batch}) == 1 for batch in batches))
         folder = self.root / "initial"
+        atomic_text(folder / 'trajectories.jsonl', ''.join(json.dumps(r) + '\n' for r in rows))
         knowledge, metadata = distill(rows, FakeVLMBackend(), folder, {"max_rules_per_family": 1})
         self.assertEqual(len(knowledge["rules"]), 2)
         self.assertEqual(len(metadata["categories"]), 2)
@@ -189,9 +190,12 @@ class CategoryMemoryTests(unittest.TestCase):
         for entry in folder.joinpath("distillation.jsonl").read_text().splitlines():
             refs = json.loads(entry)["trajectory_ids"]
             self.assertEqual(len({scope_key(record_scope(row)) for row in rows if row["trajectory_id"] in refs}), 1)
-        extraction = reuse_extraction(folder, rows)
-        reused, _ = distill(rows, FakeVLMBackend(), self.root / "reused",
-                            {"max_rules_per_family": 1}, extraction=extraction)
+        previous = reuse_distillation_calls(folder, rows)
+        class NoCalls(FakeVLMBackend):
+            def think_json_messages(self, messages):
+                raise AssertionError('completed compatible groups must be reused')
+        reused, _ = distill(rows, NoCalls(), self.root / "reused",
+                            {"max_rules_per_family": 1}, previous_run=previous)
         self.assertEqual(knowledge["rules"], reused["rules"])
 
     def test_online_preserves_other_category_content_even_at_capacity(self):
@@ -205,22 +209,21 @@ class CategoryMemoryTests(unittest.TestCase):
         class Client(FakeVLMBackend):
             def think_json_messages(self, messages):
                 payload = json.loads(messages[1]["content"])
-                visible.extend(payload["candidate_rules"])
-                revised = copy.deepcopy(payload["candidate_rules"][0])
-                revised["support_ids"].append("new")
-                revised["execution_guidance"] = "New local input organization."
-                return {"rules": [revised]}
+                visible.extend(payload['method_trajectory_ids'])
+                return {'conditions': 'The base defines scene geometry and target roles are bound.',
+                        'guidance': 'Use the existing target bindings to preserve the base geometry.',
+                        'exceptions': ''}
         child, _ = distill([*rows, extra], Client(), self.root / "online", {"max_rules_per_family": 1},
                           parent=parent, observed=[extra])
         self.assertTrue(visible)
-        self.assertTrue(all(rule["rule_id"] != foreign["rule_id"] for rule in visible))
+        self.assertEqual(visible, ['new'])
         self.assertEqual(next(rule for rule in child["rules"] if rule["rule_id"] == foreign["rule_id"]), foreign)
         self.assertEqual(parent, original)
         self.assertEqual(len(child["rules"]), 2)
         local = next(rule for rule in child["rules"] if rule["rule_id"] != foreign["rule_id"])
         self.assertIn("new", local["support_ids"])
 
-    def test_online_fills_its_local_candidate_budget_with_distinct_rules(self):
+    def test_online_empty_response_cannot_delete_existing_rules(self):
         rows = [record(str(index), "local task " + str(index)) for index in range(4)]
         rules = [rule("rule-" + str(index), [row["trajectory_id"]], "car" if index < 2 else "boat")
                  for index, row in enumerate(rows)]
@@ -228,11 +231,12 @@ class CategoryMemoryTests(unittest.TestCase):
         class Client(FakeVLMBackend):
             def think_json_messages(self, messages):
                 payload = json.loads(messages[1]["content"])
-                selected.extend(rule["rule_id"] for rule in payload["candidate_rules"])
-                return {"rules": []}
-        distill([*rows, extra], Client(), self.root / "candidate-budget", {}, parent={"rules": rules}, observed=[extra])
-        self.assertEqual(len(selected), 4)
-        self.assertEqual(len(set(selected)), 4)
+                assert 'candidate_rules' not in payload
+                selected.extend(payload['method_trajectory_ids'])
+                return {'conditions': '', 'guidance': '', 'exceptions': '', 'remove_rule_ids': ['rule-0']}
+        child, _ = distill([*rows, extra], Client(), self.root / "candidate-budget", {}, parent={"rules": rules}, observed=[extra])
+        self.assertEqual(selected, ['new'])
+        self.assertEqual({r['rule_id'] for r in child['rules']}, {r['rule_id'] for r in rules})
 
     def policy(self, rows):
         folder = self.root / "policy"

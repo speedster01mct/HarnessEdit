@@ -131,7 +131,8 @@ def run_experiment(*, mode, benchmark="risebench", workflow="", config_dir="conf
         else:
             experience_snapshot = resolve_snapshot(warmup_root=warmup_root or "../edit_benchmarks/warm_up",
                 source_generator=source_id, path=experience_snapshot, saved=saved)
-            snapshot_rows, snapshot_identity = load_training_snapshot(experience_snapshot, samples)
+            snapshot_rows, snapshot_identity = load_training_snapshot(experience_snapshot, samples,
+                require_principles=base.default['routing'].get('experience', {}).get('use_principles', True))
             origin = snapshot_identity["source_generator"]
             target = base.default["generator"]["name"]
             memory_origin = "local" if source_id == target else "transfer"

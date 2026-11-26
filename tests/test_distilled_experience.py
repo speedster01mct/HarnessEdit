@@ -1,12 +1,8 @@
 """Historical reuse, task/experience decisions and batch feedback; no live models."""
 import copy
 import json
-import os
 import tempfile
-import threading
-import time
 import unittest
-from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -17,11 +13,8 @@ from harnessedit.experiments.engine.online import run_batches
 from harnessedit.common.paths import atomic_json, atomic_text, digest, read_json
 from harnessedit.memory.knowledge import load_knowledge, validate_rules
 from harnessedit.memory.distillation import (
-    distill,
     extraction_batches,
     reuse_extraction,
-    reuse_merge_calls,
-    reuse_distillation_calls,
 )
 from harnessedit.memory.trajectory_store import import_history
 from harnessedit.profile import TaskProfiler
@@ -86,6 +79,9 @@ class DistilledExperienceTests(unittest.TestCase):
                 "task_signature": analysis["task_signature"], "execution": {"status": "completed"},
                 "generator": {"backend": "old-generator", "generation_parameters": {"seed": 0}},
                 "costs": {"pe": {"vlm_calls": 1}, "evaluation": {"vlm_calls": 900}}}
+            if workflow == "ReasonedPE":
+                payload["workflow_outputs"] = {"reason": {"goal_results": [{"goal_id": "g0", "conclusion": "Change only the target to red"}]}}
+                payload["execution"]["applied_primitives"] = ["Reason"]
             folder = self.history / "runs/train/train-task" / workflow
             atomic_json(folder / "result.json", payload)
             atomic_json(folder / "judge.json", {"evaluation": {"valid": True, "score": reward * 100,
@@ -179,48 +175,6 @@ class DistilledExperienceTests(unittest.TestCase):
         atomic_text(source / "distillation.jsonl", "".join(json.dumps(row) + "\n" for row in entries))
         return records, source, {**options, "chunk_bytes": 24000}
 
-    def test_completed_legacy_extract_is_reused_and_merge_uses_six_vlms(self):
-        records, source, options = self._legacy_extraction()
-        before = {p.name: p.read_bytes() for p in source.iterdir()}
-        extracted = reuse_extraction(source, records)
-        barrier, lock, active = threading.Barrier(6, timeout=5), threading.Lock(), set()
-        peak = 0
-        case = self
-        class Client(CountingVLM):
-            def __init__(self, worker):
-                super().__init__()
-                self.worker, self.first = worker, True
-            def think_json_messages(self, messages):
-                nonlocal peak
-                payload = json.loads(messages[1]["content"])
-                case.assertNotIn("evidence", payload)
-                with lock:
-                    case.assertNotIn(self.worker, active)
-                    active.add(self.worker)
-                    peak = max(peak, len(active))
-                try:
-                    if self.first:
-                        self.first = False
-                        barrier.wait()
-                    time.sleep(.002 * (6 - self.worker))
-                    return super().think_json_messages(messages)
-                finally:
-                    with lock:
-                        active.remove(self.worker)
-        clients = {worker: Client(worker) for worker in range(6)}
-        with patch("harnessedit.common.concurrency.load_pool", return_value=None):
-            knowledge, metadata = distill(records, clients[0], self.root / "parallel-merge", options,
-                extraction=extracted, backends=clients)
-        self.assertEqual(peak, 6)
-        self.assertEqual(len(knowledge["rules"]), 12)
-        self.assertEqual(metadata["worker_groups"], list(range(6)))
-        self.assertEqual(metadata["reused_extract_costs"]["input_tokens"], 1200)
-        logs = [json.loads(line) for line in (self.root / "parallel-merge/distillation.jsonl").read_text().splitlines()]
-        self.assertFalse(any(row["stage"].startswith("extract-") for row in logs))
-        self.assertTrue(any(row["stage"].startswith("consolidate-") for row in logs))
-        serial, _ = distill(records, CountingVLM(), self.root / "serial-merge", options, extraction=extracted)
-        self.assertEqual(knowledge, serial)
-        self.assertEqual(before, {p.name: p.read_bytes() for p in source.iterdir()})
 
     def test_reuse_extract_rejects_incomplete_or_different_training_records(self):
         records, source, _ = self._legacy_extraction(count=3)
@@ -257,7 +211,7 @@ class DistilledExperienceTests(unittest.TestCase):
         self.assertEqual(result["reused_extract_chunks"], 1)
         self.assertEqual(result["generator_calls"], 0)
         self.assertEqual(result["judge_calls"], 0)
-        self.assertEqual(client.calls, 1)
+        self.assertEqual(client.calls, 0)
         snapshot = Path(result["snapshot"])
         self.assertNotEqual(snapshot.parent, source)
         metadata = read_json(snapshot.with_name("manifest.json"))
@@ -268,281 +222,24 @@ class DistilledExperienceTests(unittest.TestCase):
         repeated = prepare(settings_path=str(self.settings), source_history=str(self.history),
                            reuse_extract=str(source), backend=client)
         self.assertEqual(repeated["status"], "reused")
-        self.assertEqual(client.calls, 1)
+        self.assertEqual(client.calls, 0)
         self.assertEqual(before, {p.name: p.read_bytes() for p in source.iterdir()})
         class ReuseOnly(CountingVLM):
             def think_json_messages(self, messages):
-                raise AssertionError("completed Merge should be reused through the training entry point")
+                raise AssertionError("legacy extraction should be reused through the training entry point")
         packed = prepare(settings_path=str(self.settings), source_history=str(self.history),
                          reuse_extract=str(snapshot.parent), backend=ReuseOnly())
         metadata = read_json(Path(packed["snapshot"]).with_name("manifest.json"))
         self.assertEqual(metadata["costs"]["vlm_calls"], 0)
-        self.assertEqual(metadata["reused_merge_costs"]["vlm_calls"], 1)
-
-    def test_merge_failure_resumes_finished_groups_without_repeating_extract(self):
-        records, source, options = self._legacy_extraction()
-        extracted, failing = reuse_extraction(source, records), True
-        successful, lock, attempts = threading.Event(), threading.Lock(), Counter()
-        case = self
-        class Client(CountingVLM):
-            def think_json_messages(self, messages):
-                payload = json.loads(messages[1]["content"])
-                case.assertNotIn("evidence", payload)
-                key = digest(payload["candidate_rules"])
-                with lock:
-                    attempts[key] += 1
-                if any(r["rule_id"] == "legacy-000" for r in payload["candidate_rules"]) and failing:
-                    if not successful.wait(5):
-                        raise AssertionError("parallel merges made no progress")
-                    raise ValueError("fixture merge interruption")
-                response = super().think_json_messages(messages)
-                successful.set()
-                return response
-        folder = self.root / "interrupted-merge"
-        with patch("harnessedit.common.concurrency.load_pool", return_value=None):
-            clients = {group: Client() for group in range(6)}
-            with self.assertRaisesRegex(ValueError, "fixture merge interruption"):
-                distill(records, clients[0], folder, options, extraction=extracted, backends=clients)
-            self.assertTrue((folder / "extraction.json").is_file())
-            self.assertFalse((folder / "knowledge.json").is_file())
-            previous, failing = attempts.copy(), False
-            clients = {group: Client() for group in (2, 7)}
-            knowledge, _ = distill(records, clients[2], folder, options, extraction=extracted, backends=clients)
-        self.assertEqual(len(knowledge["rules"]), 12)
-        self.assertTrue(any(attempts[key] == count for key, count in previous.items()))
-
-    def test_initial_merge_consolidates_to_capacity_before_publication(self):
-        records, source, options = self._legacy_extraction(count=20)
-        options = {**options, "max_rules": 4, "max_rules_per_call": 2}
-        extracted = reuse_extraction(source, records)
-        knowledge, metadata = distill(records, CountingVLM(), self.root / "capacity", options, extraction=extracted)
-        self.assertEqual(len(knowledge["rules"]), 4)
-        logs = [json.loads(line) for line in (self.root / "capacity/distillation.jsonl").read_text().splitlines()]
-        self.assertTrue(any(row["stage"].startswith("consolidate-2") for row in logs))
-        self.assertEqual(metadata["costs"]["vlm_calls"], len(logs))
-
-    def test_reused_checkpoint_integrity_is_checked(self):
-        records, source, options = self._legacy_extraction(count=1)
-        extracted = reuse_extraction(source, records)
-        folder = self.root / "checkpoint"
-        distill(records, CountingVLM(), folder, options, extraction=extracted)
-        checkpoint = read_json(folder / "extraction.json")
-        checkpoint["outputs"][0]["rules"][0]["recommendation"] = "altered"
-        atomic_json(folder / "extraction.json", checkpoint)
-        with self.assertRaisesRegex(ValueError, "identity mismatch"):
-            reuse_extraction(folder, records)
-
-    def test_previous_merge_responses_are_revalidated_without_repeating_model_calls(self):
-        records, source, options = self._legacy_extraction(count=2)
-        extraction = reuse_extraction(source, records)
-        requests = []
-        class Client(CountingVLM):
-            def think_json_messages(self, messages):
-                payload = json.loads(messages[1]["content"])
-                requests.append(payload)
-                self.calls += 1
-                self.last_usage = {"prompt_tokens": 17, "completion_tokens": 9}
-                candidates = payload["candidate_rules"]
-                return {"rules": [{**candidates[0], "source_rule_ids": [r["rule_id"] for r in candidates]}],
-                        "remove_rule_ids": [candidates[-1]["rule_id"]]}
-        old = self.root / "old-merge"
-        expected, _ = distill(records, Client(), old, options, extraction=extraction)
-        entry = json.loads((old / "distillation.jsonl").read_text().splitlines()[0])
-        payload = {key: value for key, value in requests[0].items()
-                   if key not in {"removal_policy", "allowed_trajectory_ids", "previous_error", "previous_response"}}
-        entry["key"] = digest({"identity": read_json(old / "request.json")["identity"],
-                               "stage": "merge-0", "payload": payload})
-        entry.update(valid=False, error="ValueError: remove_rule_ids must name supplied affected rules")
-        for key in ("rules", "remove_rule_ids", "consumed_rule_ids"):
-            entry.pop(key, None)
-        atomic_text(old / "distillation.jsonl", json.dumps(entry) + "\n")
-        before = {p.name: p.read_bytes() for p in old.iterdir()}
-        class NoCalls(CountingVLM):
-            def think_json_messages(self, messages):
-                raise AssertionError("this old response should be valid without any new model call")
-        target = self.root / "replayed-merge"
-        actual, metadata = distill(records, NoCalls(), target, options,
-            extraction=reuse_extraction(old, records), previous_run=reuse_merge_calls(old))
-        self.assertEqual(actual, expected)
-        self.assertEqual(metadata["costs"]["vlm_calls"], 0)
-        self.assertEqual(metadata["reused_merge_costs"], {"vlm_calls": 1, "input_tokens": 17, "output_tokens": 9})
-        imported = json.loads((target / "distillation.jsonl").read_text().splitlines()[0])
-        self.assertTrue(imported["cached"])
-        self.assertTrue(imported["consumed_rule_ids"])
-        self.assertEqual(imported["remove_rule_ids"], [])
-        self.assertEqual(before, {p.name: p.read_bytes() for p in old.iterdir()})
-
-        entry["response"]["remove_rule_ids"] = ["unknown-rule"]
-        atomic_text(old / "distillation.jsonl", json.dumps(entry) + "\n")
-        client = Client()
-        repaired, metadata = distill(records, client, self.root / "reject-invalid-cache", options,
-            extraction=reuse_extraction(old, records), previous_run=reuse_merge_calls(old))
-        self.assertEqual(repaired, expected)
-        self.assertEqual(client.calls, 1)
-        self.assertIn("unknown candidate rules", requests[-1]["previous_error"])
-        self.assertEqual(metadata["costs"]["vlm_calls"], 1)
         self.assertEqual(metadata["reused_merge_costs"]["vlm_calls"], 0)
 
-    def test_six_vlms_extract_and_reduce_in_parallel_with_ordered_results(self):
-        records, usage, active = self._distillation_records(), [], set()
-        lock, barrier = threading.Lock(), threading.Barrier(6, timeout=5)
-        peak = 0
-        case = self
 
-        class Client(CountingVLM):
-            def __init__(self, group):
-                super().__init__()
-                self.group, self.first = group, True
 
-            def think_json_messages(self, messages):
-                nonlocal peak
-                with lock:
-                    case.assertNotIn(self.group, active)
-                    active.add(self.group)
-                    peak = max(peak, len(active))
-                try:
-                    payload = json.loads(messages[1]["content"])
-                    if "evidence" in payload and self.first:
-                        self.first = False
-                        barrier.wait()
-                    time.sleep(.002 * (6 - self.group))
-                    response = super().think_json_messages(messages)
-                    self.last_usage = {"prompt_tokens": 100 + self.group, "completion_tokens": 10 + self.group}
-                    with lock:
-                        usage.append(dict(self.last_usage))
-                    return response
-                finally:
-                    with lock:
-                        active.remove(self.group)
 
-        clients = {group: Client(group) for group in range(6)}
-        settings = {"max_rules": 2, "chunk_bytes": 1, "max_retries": 0}
-        folder = self.root / "parallel"
-        with patch("harnessedit.common.concurrency.load_pool", return_value=None):
-            knowledge, metadata = distill(records, clients[0], folder, settings, backends=clients)
-        self.assertEqual(peak, 6)
-        self.assertEqual(metadata["worker_groups"], list(range(6)))
-        entries = [json.loads(line) for line in (folder / "distillation.jsonl").read_text().splitlines()]
-        self.assertEqual(sum(e["stage"].startswith("extract-") for e in entries), 8)
-        self.assertLess(len(entries), 13)  # Exact duplicate drafts need no repeated reduction.
-        self.assertTrue(all(entry["valid"] for entry in entries))
-        self.assertEqual(metadata["costs"], {"vlm_calls": len(usage),
-            "input_tokens": sum(item["prompt_tokens"] for item in usage),
-            "output_tokens": sum(item["completion_tokens"] for item in usage)})
-        sequential, _ = distill(records, CountingVLM(), self.root / "serial", settings)
-        self.assertEqual(knowledge, sequential)
 
-    def test_parallel_resume_reuses_successful_chunks_with_fewer_vlms(self):
-        records = self._distillation_records()
-        attempts, lock, successful = Counter(), threading.Lock(), threading.Event()
-        failing = True
 
-        class Client(CountingVLM):
-            def think_json_messages(self, messages):
-                payload = json.loads(messages[1]["content"])
-                if "evidence" in payload:
-                    instruction = payload["evidence"][0]["instruction"]
-                    with lock:
-                        attempts[instruction] += 1
-                    if instruction.endswith("sample 0") and failing:
-                        if not successful.wait(5):
-                            raise AssertionError("other VLMs did not make progress")
-                        raise ValueError("fixture interrupted extraction")
-                result = super().think_json_messages(messages)
-                successful.set()
-                return result
 
-        settings = {"max_rules": 2, "chunk_bytes": 1, "max_retries": 0}
-        folder = self.root / "resumable"
-        clients = {group: Client() for group in range(6)}
-        with patch("harnessedit.common.concurrency.load_pool", return_value=None):
-            with self.assertRaisesRegex(ValueError, "interrupted extraction"):
-                distill(records, clients[0], folder, settings, backends=clients)
-            self.assertFalse((folder / "knowledge.json").exists())
-            entries = [json.loads(line) for line in (folder / "distillation.jsonl").read_text().splitlines()]
-            indexed = {r["trajectory_id"]: r["instruction"] for r in records}
-            cached = {indexed[ref] for e in entries if e["valid"] and e["stage"].startswith("extract-")
-                      for rule in e["rules"] for ref in rule["support_ids"]}
-            self.assertTrue(cached)
-            before, failing = attempts.copy(), False
-            remaining = {2: Client(), 7: Client()}
-            knowledge, metadata = distill(records, remaining[2], folder, settings, backends=remaining)
-        for instruction in cached:
-            self.assertEqual(attempts[instruction], before[instruction])
-        self.assertEqual(attempts["Local recolor sample 0"], 2)
-        entries = [json.loads(line) for line in (folder / "distillation.jsonl").read_text().splitlines()]
-        self.assertEqual(metadata["costs"]["vlm_calls"], len(entries))
-        idle = CountingVLM()
-        reused, _ = distill(records, idle, folder, settings, backends={0: idle})
-        self.assertEqual(reused, knowledge)
-        self.assertEqual(idle.calls, 0)
 
-    def test_partial_extract_can_resume_across_implementation_change_without_recollecting(self):
-        records = self._distillation_records(count=3)
-        options = {"max_rules_per_family": 4, "chunk_bytes": 1, "max_retries": 0}
-        source = self.root / "old-partial-extract"
-        atomic_text(source / "trajectories.jsonl", "".join(json.dumps(row) + "\n" for row in records))
-        batches = extraction_batches(records, options)
-        first_instruction = batches[0][0]["instruction"]
-        failed_instruction = batches[1][0]["instruction"]
-        class Interrupted(CountingVLM):
-            def think_json_messages(self, messages):
-                payload = json.loads(messages[1]["content"])
-                if "evidence" in payload and payload["evidence"][0]["instruction"] == failed_instruction:
-                    raise ValueError("fixture invalid reference interruption")
-                return super().think_json_messages(messages)
-        with self.assertRaisesRegex(ValueError, "fixture invalid reference interruption"):
-            distill(records, Interrupted(), source, options)
-        before = {p.name: p.read_bytes() for p in source.iterdir()}
-        previous = reuse_distillation_calls(source, records)
-        case = self
-        class Resumed(CountingVLM):
-            def think_json_messages(self, messages):
-                payload = json.loads(messages[1]["content"])
-                if "evidence" in payload:
-                    case.assertNotEqual(payload["evidence"][0]["instruction"], first_instruction)
-                return super().think_json_messages(messages)
-        target = self.root / "fixed-partial-extract"
-        with patch("harnessedit.memory.distillation.implementation", return_value="fixed-implementation"):
-            knowledge, metadata = distill(records, Resumed(), target, options, previous_run=previous)
-        self.assertTrue(knowledge["rules"])
-        logs = [json.loads(line) for line in (target / "distillation.jsonl").read_text().splitlines()]
-        cached = [row for row in logs if row.get("cached")]
-        self.assertEqual([row["stage"] for row in cached], ["extract-0"])
-        self.assertTrue(all(row["valid"] for row in logs))
-        self.assertEqual(metadata["costs"]["vlm_calls"], len(logs) - 1)
-        self.assertEqual(metadata["reused_extract_costs"]["vlm_calls"], 1)
-        self.assertEqual(metadata["reused_merge_costs"]["vlm_calls"], 0)
-        self.assertEqual(before, {p.name: p.read_bytes() for p in source.iterdir()})
-        changed = copy.deepcopy(records)
-        changed[0]["reward"] = 0
-        with self.assertRaisesRegex(ValueError, "trajectories differ"):
-            reuse_distillation_calls(source, changed)
-
-    def test_prepare_resume_distill_reuses_extraction_after_interrupted_merge(self):
-        class Interrupted(CountingVLM):
-            def think_json_messages(self, messages):
-                payload = json.loads(messages[1]["content"])
-                if "candidate_rules" in payload:
-                    raise ValueError("fixture merge interrupted")
-                return super().think_json_messages(messages)
-        with self.assertRaisesRegex(ValueError, "fixture merge interrupted"):
-            prepare(settings_path=str(self.settings), source_history=str(self.history), backend=Interrupted())
-        source = next(self.root.glob("memory/*/distilled/*/request.json")).parent
-        before = {p.name: p.read_bytes() for p in source.iterdir()}
-        class MergeOnly(CountingVLM):
-            def think_json_messages(self, messages):
-                if "evidence" in json.loads(messages[1]["content"]):
-                    raise AssertionError("completed extraction must be revalidated without new calls")
-                return super().think_json_messages(messages)
-        backend = MergeOnly()
-        result = prepare(settings_path=str(self.settings), source_history=str(self.history),
-                         backend=backend, resume_distill=str(source))
-        self.assertEqual(result["generator_calls"], 0)
-        self.assertEqual(result["judge_calls"], 0)
-        self.assertEqual(backend.calls, 1)
-        self.assertNotEqual(Path(result["snapshot"]).parent, source)
-        self.assertEqual(before, {p.name: p.read_bytes() for p in source.iterdir()})
 
     def test_prepare_auto_builds_one_client_per_vlm_and_keeps_cached_reuse(self):
         clients = {group: CountingVLM() for group in range(6)}
@@ -561,58 +258,6 @@ class DistilledExperienceTests(unittest.TestCase):
         self.assertEqual(reused["status"], "reused")
         self.assertEqual(result["generator_calls"], 0)
 
-    def test_prepare_discovers_four_vlms_and_dispatches_independent_http_clients(self):
-        records = self._distillation_records()
-        _, audit = import_history(self.root, self.history)
-        settings = read_json(self.settings)
-        settings["distillation"].update(chunk_bytes=1, max_rules=2, max_retries=0)
-        atomic_json(self.settings, settings)
-        from harnessedit.config import load_project_config
-        model = load_project_config(ROOT / "configs").default["signature_llm"]["model"]
-        urls = [f"http://127.0.0.1:{8011 + group * 10}/v1" for group in range(4)]
-        barrier, lock = threading.Barrier(4, timeout=5), threading.Lock()
-        active, visited = set(), set()
-        peak = 0
-        class Health:
-            status = 200
-            def __enter__(self): return self
-            def __exit__(self, *args): pass
-            def read(self): return json.dumps({"model": model}).encode()
-        class Opener:
-            def open(self, url, **kwargs):
-                if url.removesuffix("/health") + "/v1" not in urls:
-                    raise OSError("not running")
-                return Health()
-        def transport(request, **kwargs):
-            nonlocal peak
-            url = request.full_url.removesuffix("/chat/completions")
-            with lock:
-                first = url not in visited
-                visited.add(url)
-                active.add(url)
-                peak = max(peak, len(active))
-            try:
-                if first:
-                    barrier.wait()
-                client = CountingVLM()
-                response = client.think_json_messages(json.loads(request.data)["messages"])
-                return json.dumps({"choices": [{"message": {"content": json.dumps(response)}}],
-                                   "usage": client.last_usage}).encode(), {}
-            finally:
-                with lock:
-                    active.remove(url)
-        with patch.dict(os.environ, {"EDITROUTER_SERVICE_MANIFEST": str(self.root / "missing-pool.json")}, clear=True), \
-             patch("harnessedit.serving.pool.build_opener", return_value=Opener()), \
-             patch("harnessedit.training.distilled.import_history", return_value=(records, audit)), \
-             patch("harnessedit.backends.chat.urlopen_with_retry", side_effect=transport) as http:
-            result = prepare(settings_path=str(self.settings), source_history=str(self.history))
-            calls = http.call_count
-            reused = prepare(settings_path=str(self.settings), service_groups="0,2,3")
-            self.assertEqual(http.call_count, calls)
-        self.assertEqual(visited, set(urls))
-        self.assertEqual(peak, 4)
-        self.assertEqual(result["snapshot"], reused["snapshot"])
-        self.assertEqual(reused["status"], "reused")
 
     def test_input_analysis_is_shared_and_cold_uses_the_prior_anchor(self):
         runtime = build_runtime(self.root / "runtime")

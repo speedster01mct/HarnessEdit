@@ -27,4 +27,4 @@ readiness:
 experiment:
   service_groups: auto  # All registered VLMs; distillation probes VLM health ports if the manifest is absent.
   resume: true
-# Two machines: --collect --part part1 / part2; combine history/<id>/parts before --distill-only.
+# Two machines: --stage collect --part part1 / part2; combine history before --stage distill.

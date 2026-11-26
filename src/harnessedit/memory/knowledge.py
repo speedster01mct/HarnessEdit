@@ -32,22 +32,32 @@ class MemorySnapshot:
     identity: str
     records: list
     knowledge: dict
+    case_index: dict | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "records", freeze(self.records))
         object.__setattr__(self, "knowledge", freeze(self.knowledge))
+        if self.case_index is not None:
+            object.__setattr__(self, "case_index", freeze(self.case_index))
 
     @cached_property
     def retrieval_view(self):
         from harnessedit.memory.trajectory_store import group_cases
+        from harnessedit.memory.categories import build_case_index
+        index = self.case_index or build_case_index(self.records)
         records = {row["trajectory_id"]: row for row in self.records}
         descriptions = case_descriptions(self.records)
         cases = group_cases(self.records)
+        indexed = {ref for case in index['cases'].values() for ref in case['trajectory_ids']}
+        if set(index["cases"]) != {case["case_id"] for case in cases} or indexed != set(records):
+            index = build_case_index(self.records, min_sources=index.get('min_sources', 2))
         for case in cases:
+            case["subclass_id"] = index["cases"][case["case_id"]]["subclass_id"]
             case["workflows"] = sorted({r["selected_workflow"] for r in case["observations"]})
             case["task_features"] = record_features(case["observations"][0])
         rules = [{**rule, **rule_metadata(rule, records, descriptions)} for rule in self.knowledge["rules"]]
-        return freeze({"records": records, "descriptions": descriptions, "cases": cases, "rules": rules})
+        return freeze({"records": records, "descriptions": descriptions, "cases": cases, "rules": rules,
+                       "case_index": index})
 
 
 def active_knowledge(root: Path, generator="qwen_image2.1") -> Path:
@@ -116,7 +126,7 @@ def _load_snapshot(path, root, dependencies):
 
     path = Path(path).resolve()
     root = Path(root).resolve() if root else path.parent
-    first, visited, deltas, knowledge = None, set(), [], None
+    first, visited, deltas, knowledge, case_index = None, set(), [], None, None
     while path is not None:
         if path in visited:
             raise ValueError("cyclic memory snapshot")
@@ -143,6 +153,9 @@ def _load_snapshot(path, root, dependencies):
             return target
         if value.get("trajectory_delta"):
             deltas.append(asset(reference(value["trajectory_delta"])))
+        if value.get("case_index"):
+            index = asset(reference(value["case_index"]))
+            case_index = case_index or index
         if knowledge is None and value.get("knowledge"):
             knowledge = asset(reference(value["knowledge"]))
         path = reference(value["parent"]) if value.get("parent") else None
@@ -157,10 +170,10 @@ def _load_snapshot(path, root, dependencies):
             records[key] = record
     knowledge = copy.deepcopy(knowledge)
     validate_rules(knowledge["rules"], list(records.values()))
-    return MemorySnapshot(first, list(records.values()), knowledge)
+    return MemorySnapshot(first, list(records.values()), knowledge, case_index)
 
 
-def write_snapshot(path, *, trajectories, knowledge=None, parent=None, root=None):
+def write_snapshot(path, *, trajectories, knowledge=None, parent=None, root=None, case_index=None):
     path = Path(path)
     root = Path(root).resolve() if root else path.parent.resolve()
     def reference(source):
@@ -171,6 +184,8 @@ def write_snapshot(path, *, trajectories, knowledge=None, parent=None, root=None
         return {"path": os.path.relpath(source, path.parent), "sha256": digest(source.read_bytes())}
     body = {"memory_kind": "dual_experience", "parent": reference(parent),
             "trajectory_delta": reference(trajectories), "knowledge": reference(knowledge)}
+    if case_index is not None:
+        body["case_index"] = reference(case_index)
     value = {**body, "snapshot_id": digest(body)}
     if path.is_file() and read_json(path) != value:
         raise ValueError("immutable memory snapshot changed")

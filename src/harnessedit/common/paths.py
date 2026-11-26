@@ -51,6 +51,14 @@ def models_root() -> Path:
     return project_path(machine_config().get("paths", {}).get("models_root", "../models"))
 
 
+def warmup_root(settings: dict | None = None) -> Path:
+    """One default package for data, histories, memories and router assets."""
+    from harnessedit.config import machine_config
+    return project_path(machine_config().get("paths", {}).get("warmup_root")
+                        or (settings or {}).get("dataset_root")
+                        or (settings or {}).get("root") or "../edit_benchmarks/warm_up")
+
+
 def inside(root: Path, value: str | Path) -> Path:
     path = Path(value)
     if path.is_absolute() or ".." in path.parts:
