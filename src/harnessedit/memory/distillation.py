@@ -86,19 +86,20 @@ def evidence_packet(records, *, max_bytes=None, descriptions=None):
         if max_bytes is None or len(json.dumps(value, ensure_ascii=False).encode()) <= max_bytes:
             packets.append(value)
             continue
-        fields = 6 if any(row.get("generation_stages") for row in items) else 5
-        budget = max(96, (max_bytes - 2048) // (fields * len(items) + 1))
+        fields = 7 if any(row.get("generation_stages") for row in items) else 6
+        budget = max(96, (max_bytes - 2048) // (fields * len(items) + 2))
         compact = []
         for row in items:
             item = dict(row)
-            for field in ("execution", "judge_evidence", "input_strategy", "deliverables", "generation_stages"):
+            for field in ("generation_context", "execution", "judge_evidence", "input_strategy",
+                          "deliverables", "generation_stages"):
                 item[field] = excerpt(item.get(field, {}), budget)
             item["costs"] = {key: row.get("costs", {}).get(key, {}) for key in ("routing", "pe", "generator")}
             compact.append(item)
-        case = {**case, "analysis": excerpt(case["analysis"], budget)}
+        case = {**case, "analysis": excerpt(case["analysis"], budget),
+                "profile": excerpt(case["profile"], budget)}
         value = packet(compact)
-        if len(json.dumps(value, ensure_ascii=False).encode()) > max_bytes:
-            raise ValueError("a complete multi-workflow Case exceeds distillation.chunk_bytes; increase the input budget")
+        # chunk_bytes is a batch target; keep all workflow observations for a Case together.
         packets.append(value)
     return packets
 

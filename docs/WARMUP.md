@@ -63,7 +63,7 @@ bash scripts/run_warmup.sh --generator flux --stage distill \
 
 Case 按原指令与有序输入图像归并，同任务的多 workflow 结果保留在一起。初始化七个 task family 和 `open_set`；类内以操作、输入模式和需求组织子类，不使用得分或最佳 workflow 划分类别。同一特征至少有两个独立来源才建立子类；稀疏 Case 仍留在父类参与检索。阈值为 `routing.experience.distillation.subclass_min_sources`，最小值为 2。旧 history 缺少 source group 时，保守使用首张输入图像身份区分来源。
 
-Principle 在父类内，从实际执行的方法和兼容来源组织证据，可跨相关子类总结。同一任务的完整多 workflow 轨迹会放在同一个 Case 包中；9B 在类别级批次里共同比较这些 Case，再一次输出零到多条原则。提炼请求使用 `json_schema` 返回模式：限定顶层 `principles` 数组、已观察方法枚举、必需文字字段和额外字段禁用；没有足够经验时用空数组。本地 Transformers 服务会把 schema 加入 system 输入，Python 再校验方法引用和字段契约。
+Principle 在父类内，从实际执行的方法和兼容来源组织证据，可跨相关子类总结。同一任务的完整多 workflow 轨迹会放在同一个 Case 包中；9B 在类别级批次里共同比较这些 Case，再一次输出零到多条原则。`chunk_bytes` 是批次目标大小；单个完整 Case 超过目标时会单独成批，不拆开 workflow 轨迹或中止蒸馏。提炼请求使用 `json_schema` 返回模式：限定顶层 `principles` 数组、已观察方法枚举、必需文字字段和额外字段禁用；没有足够经验时用空数组。本地 Transformers 服务会把 schema 加入 system 输入，Python 再校验方法引用和字段契约。
 
 同父类、同方法和兼容来源范围内的候选会进入一次有上限的 9B 合并。合并请求也使用 JSON Schema，限制文字字段和临时候选键；模型只能把候选完整分组并改写为精简原则。Python 再检查每个候选是否恰好归入一条结果，并继承完整引用。如果合并契约不合格，直接保留原候选继续容量选择，不循环重试或导致整轮失败。
 

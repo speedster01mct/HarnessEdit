@@ -102,7 +102,11 @@ def evidence_groups(records, packets, case_index, budget):
         for packet in ordered:
             weight = len(json.dumps(packet, ensure_ascii=False).encode())
             if weight > budget:
-                raise ValueError("a complete multi-workflow Case exceeds distillation.chunk_bytes; increase the input budget")
+                if batch:
+                    batches.append(batch)
+                    batch, size = [], 0
+                batches.append([packet])
+                continue
             if batch and size + weight > budget:
                 batches.append(batch)
                 batch, size = [], 0
