@@ -375,7 +375,7 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
             extraction=None, previous_run=None):
     from harnessedit.memory.categories import build_case_index
     from harnessedit.memory.distill_protocol import (
-        PROTOCOL, MERGE_SYSTEM, evidence_groups, candidate_response, make_rule,
+        PROTOCOL, evidence_groups, candidate_response, make_rule,
         extraction_schema, merge_schema, merge_response, validate_method_text,
     )
     settings = normalize_distillation_settings(settings)
