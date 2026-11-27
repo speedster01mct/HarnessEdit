@@ -68,11 +68,12 @@ def evidence_packet(records, *, max_bytes=None, descriptions=None):
             description = descriptions[case["observations"][0]["trajectory_id"]]
             case.update({key: description.get(key, {}) for key in ("profile", "analysis", "signature")})
         items = case["observations"]
+        applicability = record_scope(case)
         features = task_features(case["profile"], case["analysis"], case["input_count"])
         def packet(rows):
             signature = case["signature"]
             return {"instruction": case["instruction"], "analysis": case["analysis"],
-                "profile": case["profile"], "applicability": record_scope(case),
+                "profile": case["profile"], "applicability": applicability,
                 "task_features": features,
                 "signature_levels": {axis: need.get("level") for axis, need in signature.get("needs", signature).items()
                                      if isinstance(need, dict)},
@@ -481,7 +482,9 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
             return {**checkpoint, 'retries_this_run': 0}
         attempts = [row for row in calls if row.get('key') == key]
         if attempts:
-            last, response = attempts[-1].get('error', last), attempts[-1].get('response', response)
+            last_attempt = attempts[-1]
+            if last_attempt.get('error_kind') == 'format_or_contract':
+                last, response = last_attempt.get('error', ''), last_attempt.get('response')
         retry_count = 0
         schema = extraction_schema(group, int(settings.get('max_rules_per_call', 8)))
         for attempt in range(max(0, int(settings.get('max_retries', 1))) + 1):

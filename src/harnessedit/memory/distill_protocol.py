@@ -4,7 +4,6 @@ import json
 import re
 
 from harnessedit.common.paths import digest
-from harnessedit.memory.applicability import record_scope, record_features
 from harnessedit.memory.trajectory_store import comparable_pairs
 from harnessedit.registries import WORKFLOW_IDS
 
@@ -52,14 +51,15 @@ def observed_methods(row):
     applied = row.get("applied_primitives") or row.get("execution", {}).get("applied_primitives") or []
     methods = {name for name in applied if isinstance(name, str) and name in CONTRACTS}
     workflow = row.get("selected_workflow")
-    if workflow in WORKFLOW_IDS:
-        methods.add(workflow)
     for key, name in DELIVERABLES.items():
         artifact = row.get("deliverables", {}).get(key)
         if artifact and not (isinstance(artifact, dict) and artifact.get("status") in {"failed", "blocked", "no_op"}):
             methods.add(name)
     if row.get("selected_workflow") != "DirectPE" and row.get("prompt"):
         methods.add("AssembleInput")
+    has_execution_evidence = bool(methods or row.get("prompt") or row.get("input_strategy", {}).get("image_roles"))
+    if workflow in WORKFLOW_IDS and has_execution_evidence:
+        methods.add(workflow)
     return sorted(methods)
 
 
@@ -77,7 +77,7 @@ def evidence_groups(records, packets, case_index, budget):
     by_id = {row["trajectory_id"]: row for row in records}
     cases = defaultdict(list)
     for packet in packets:
-        family = record_scope(packet)["task_family"]
+        family = packet["applicability"]["task_family"]
         scoped = defaultdict(list)
         for row in packet["observations"]:
             scoped[json.dumps(source_scope(by_id[row["trajectory_id"]]), sort_keys=True)].append(row)
@@ -87,7 +87,7 @@ def evidence_groups(records, packets, case_index, budget):
             scoped_packet = {**packet, "observations": rows,
                              "comparisons": comparable_pairs([by_id[row["trajectory_id"]] for row in rows]),
                              "subclass_id": case_index["cases"][case_id]["subclass_id"]}
-            local = record_features(scoped_packet) if family == "open_set" else None
+            local = packet["task_features"] if family == "open_set" else None
             cases[(family, scope, digest(local))].append(scoped_packet)
 
     groups = []
@@ -117,8 +117,9 @@ def evidence_groups(records, packets, case_index, budget):
         for batch in batches:
             refs = sorted({row["trajectory_id"] for packet in batch for row in packet["observations"]})
             rows = [by_id[ref] for ref in refs]
-            methods = sorted({row["selected_workflow"] for row in rows} |
-                             {method for row in rows for method in observed_methods(row)})
+            methods = sorted({method for row in rows for method in observed_methods(row)})
+            if not methods:
+                continue
             payload = {"task_family": family, "scope": json.loads(scope),
                        "method_catalog": methods,
                        "method_contracts": {method: CONTRACTS[method] for method in methods if method in CONTRACTS},
@@ -176,8 +177,7 @@ def candidate_response(raw, group, *, max_rules):
 def candidate_support(method, group, records):
     index = {row["trajectory_id"]: row for row in records}
     rows = [index[ref] for ref in group["trajectory_ids"]]
-    matches = {row["trajectory_id"] for row in rows
-               if row["selected_workflow"] == method or method in observed_methods(row)}
+    matches = {row["trajectory_id"] for row in rows if method in observed_methods(row)}
     if not matches:
         raise ValueError(f"method {method} has no executed evidence in its Case bundle")
     support, counter = set(matches), set()

@@ -42,7 +42,13 @@ class Client(FakeVLMBackend):
         payload = json.loads(messages[1]['content'])
         self.requests.append(payload)
         self.last_usage = {'prompt_tokens': 10, 'completion_tokens': 5}
-        return self.response(payload) if callable(self.response) else copy.deepcopy(self.response or GOOD)
+        response = self.response(payload) if callable(self.response) else copy.deepcopy(self.response)
+        if response is None:
+            response = copy.deepcopy(GOOD)
+        if 'principles' not in response:
+            method = 'Reason' if 'Reason' in payload['method_catalog'] else payload['method_catalog'][0]
+            response = {'principles': [{**response, 'method': method}]}
+        return response
 
 
 @pytest.mark.parametrize('value', [None, '', ' ', [], [''], [None], ['', None], '[]'])
@@ -69,7 +75,7 @@ def test_three_fields_and_python_owned_references_remove_the_original_failure(tm
     knowledge, metadata = distill(rows(), client, tmp_path, {})
     assert metadata['technical_status'] == 'ready'
     assert metadata['costs']['vlm_calls'] == len(client.requests) == metadata['groups']['total']
-    assert all('candidate_rules' not in req and 'method' in req for req in client.requests)
+    assert all('candidate_rules' not in req and 'method_catalog' in req for req in client.requests)
     assert all(set(r['support_ids']) <= {'a', 'b', 'c'} for r in knowledge['rules'])
     assert all(set(r['counterexample_ids']) <= {'a', 'b', 'c'} for r in knowledge['rules'])
     assert all(r['purpose'] == 'execution' for r in knowledge['rules'])
@@ -82,7 +88,7 @@ def test_missing_fields_are_repaired_with_actual_response_and_error(tmp_path):
     assert k['rules'] and metadata['groups']['deferred'] == 0
     retries = [r for r in client.requests if r['previous_error']]
     assert retries and 'conditions must be text' in retries[0]['previous_error']
-    assert retries[0]['previous_response']['conditions'] is None
+    assert retries[0]['previous_response']['principles'][0]['conditions'] is None
 
 
 def test_one_bad_group_does_not_abort_other_families_and_resume_skips_success(tmp_path):
@@ -201,7 +207,10 @@ def test_inherited_evidence_and_counterexamples_survive_exact_dedup(tmp_path):
     data = [record(str(i), f'replace object {i}') for i in range(14)]
     for row in data:
         row['selected_workflow'] = 'ReasonedPE'
-    k, _ = distill(data, Client(), tmp_path, {'chunk_bytes': 4096})
+    def both_methods(payload):
+        return {'principles': [{'method': method, **GOOD} for method in ('Reason', 'AssembleInput')
+                               if method in payload['method_catalog']]}
+    k, _ = distill(data, Client(both_methods), tmp_path, {'chunk_bytes': 4096})
     assert len(k['rules']) == 2  # Delivered Reason and the saved assembled input remain distinct.
     assert all(set(p['support_ids']) == {r['trajectory_id'] for r in data} for p in k['rules'])
 
@@ -277,7 +286,7 @@ def test_parallel_workers_and_python_capacity_do_not_require_a_merge(tmp_path):
         barrier.wait()
         return GOOD
     clients = {i: Client(response) for i in range(4)}
-    k, metadata = distill(data, clients[0], tmp_path, {'max_rules_per_family':2}, backends=clients)
+    k, metadata = distill(data, clients[0], tmp_path, {'max_rules_total': 2}, backends=clients)
     assert len(k['rules']) == 2 and metadata['costs']['vlm_calls'] == 4
     assert metadata['worker_groups'] == [0,1,2,3]
     assert not any('candidate_rules' in p for c in clients.values() for p in c.requests)
@@ -341,8 +350,8 @@ def test_deferred_retry_publishes_new_snapshot_without_changing_old_assets(histo
     payload['workflow_outputs']['constraints'] = {'preserve': ['base background']}
     atomic_json(result, payload)
     kwargs = dict(settings_path=str(f.settings), source_history=str(f.history))
-    partial = prepare(**kwargs, backend=Client(lambda p: {'guidance': 0} if p['method'] == 'Reason' else GOOD))
-    assert partial['technical_status'] == 'ready_with_warnings'
+    partial = prepare(**kwargs, backend=Client(lambda p: {'guidance': 0} if 'Reason' in p['method_catalog'] else GOOD))
+    assert partial['technical_status'] == 'case_only'
     first = Path(partial['snapshot']).parent
     saved = {p: p.read_bytes() for p in first.iterdir() if p.is_file()}
     fixed = Client()
@@ -350,7 +359,7 @@ def test_deferred_retry_publishes_new_snapshot_without_changing_old_assets(histo
     assert complete['technical_status'] == 'ready'
     assert complete['request_dir'] == partial['request_dir']
     assert complete['snapshot'] != partial['snapshot']
-    assert all(p['method'] == 'Reason' for p in fixed.requests)
+    assert all('Reason' in p['method_catalog'] for p in fixed.requests)
     assert all(p.read_bytes() == contents for p, contents in saved.items())
     assert load_snapshot(Path(complete['snapshot'])).case_index['min_sources'] == 2
     with patch('harnessedit.training.distilled.resolve_vlm_groups', side_effect=AssertionError('cache needs no service')):

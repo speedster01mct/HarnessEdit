@@ -162,8 +162,10 @@ def _structured_output_messages(messages, response_format):
     else:
         raise ValueError("response_format type must be json_object or json_schema")
     messages = list(messages)
-    user_index = next((i for i in range(len(messages) - 1, -1, -1) if messages[i]["role"] == "user"), len(messages))
-    messages.insert(user_index, {"role": "system", "content": instruction})
+    if messages and messages[0]["role"] == "system":
+        messages[0] = {**messages[0], "content": f"{messages[0]['content']}\n\n{instruction}"}
+    else:
+        messages.insert(0, {"role": "system", "content": instruction})
     return messages
 
 

@@ -101,6 +101,7 @@ class ChatCompletionBackend:
         started, queued = time.perf_counter(), model_queue_seconds()
         self.last_usage = {}
         self.last_base_url = None
+        self.last_finish_reason = None
         if not self.spec.model:
             raise ValueError(f"Chat backend '{self.name}' has no model configured")
         payload: dict[str, Any] = {"model": self.spec.model, "messages": messages}

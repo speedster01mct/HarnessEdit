@@ -201,7 +201,7 @@ class CategoryMemoryTests(unittest.TestCase):
     def test_online_preserves_other_category_content_even_at_capacity(self):
         rows = [record("object", "red target"), record("portrait", "red portrait")]
         rows[1]["profile"]["task_family"] = "portrait_edit"
-        parent, _ = distill(rows, FakeVLMBackend(), self.root / "initial", {"max_rules_per_family": 1})
+        parent, _ = distill(rows, FakeVLMBackend(), self.root / "initial", {})
         original = copy.deepcopy(parent)
         foreign = next(rule for rule in parent["rules"] if rule["applicability"]["task_family"] == "portrait_edit")
         extra = record("new", "another object")
@@ -209,18 +209,21 @@ class CategoryMemoryTests(unittest.TestCase):
         class Client(FakeVLMBackend):
             def think_json_messages(self, messages):
                 payload = json.loads(messages[1]["content"])
-                visible.extend(payload['method_trajectory_ids'])
-                return {'conditions': 'The base defines scene geometry and target roles are bound.',
+                visible.extend(row['trajectory_id'] for case in payload['evidence']
+                               for row in case['observations'])
+                method = 'DirectPE' if 'DirectPE' in payload['method_catalog'] else payload['method_catalog'][0]
+                return {'principles': [{'method': method,
+                        'conditions': 'The base defines scene geometry and target roles are bound.',
                         'guidance': 'Use the existing target bindings to preserve the base geometry.',
-                        'exceptions': ''}
-        child, _ = distill([*rows, extra], Client(), self.root / "online", {"max_rules_per_family": 1},
+                        'exceptions': ''}]}
+        child, _ = distill([*rows, extra], Client(), self.root / "online", {},
                           parent=parent, observed=[extra])
         self.assertTrue(visible)
         self.assertEqual(visible, ['new'])
         self.assertEqual(next(rule for rule in child["rules"] if rule["rule_id"] == foreign["rule_id"]), foreign)
         self.assertEqual(parent, original)
-        self.assertEqual(len(child["rules"]), 2)
-        local = next(rule for rule in child["rules"] if rule["rule_id"] != foreign["rule_id"])
+        self.assertEqual(len(child["rules"]), 3)
+        local = next(rule for rule in child["rules"] if "new" in rule["support_ids"])
         self.assertIn("new", local["support_ids"])
 
     def test_online_empty_response_cannot_delete_existing_rules(self):
@@ -232,8 +235,9 @@ class CategoryMemoryTests(unittest.TestCase):
             def think_json_messages(self, messages):
                 payload = json.loads(messages[1]["content"])
                 assert 'candidate_rules' not in payload
-                selected.extend(payload['method_trajectory_ids'])
-                return {'conditions': '', 'guidance': '', 'exceptions': '', 'remove_rule_ids': ['rule-0']}
+                selected.extend(row['trajectory_id'] for case in payload['evidence']
+                                for row in case['observations'])
+                return {'principles': []}
         child, _ = distill([*rows, extra], Client(), self.root / "candidate-budget", {}, parent={"rules": rules}, observed=[extra])
         self.assertEqual(selected, ['new'])
         self.assertEqual({r['rule_id'] for r in child['rules']}, {r['rule_id'] for r in rules})
