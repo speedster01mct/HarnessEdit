@@ -121,4 +121,4 @@ bash scripts/run_baselines.sh
 
 `auto` 服务模式会自行加载模型，请先结束占用所选 GPU 的手工服务；`existing` 模式复用已启动的对应服务。
 
-历史结果归档已清除。新实验仅在运行时产生结果；旧项目及其 cases 不被迁移或覆盖。方法审计与实现细节保留在 `docs/IMPLEMENTATION_20261125.md`，历史文档位于 `docs/legacy/`，日常命令以本 README 和上述三份指南为准。
+历史结果归档已清除。新实验仅在运行时产生结果；旧项目及其 cases 不被迁移或覆盖。当前实现记录见 `docs/IMPLEMENTATION_20261125.md`；历史实验说明位于 `docs/legacy/`，日常命令以本 README 和上述三份指南为准。

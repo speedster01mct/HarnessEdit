@@ -89,13 +89,23 @@ class ChatCompletionBackend:
     ) -> dict[str, Any]:
         return _json_payload(self.think_messages(messages))
 
-    def _chat_messages(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
+    def think_json_schema_messages(
+        self, messages: list[dict[str, Any]], schema: dict[str, Any], *, name: str,
+    ) -> dict[str, Any]:
+        response_format = {"type": "json_schema", "json_schema": {
+            "name": name, "strict": True, "schema": schema}}
+        response = self._chat_messages(messages, response_format=response_format)
+        return _json_payload(self._message_text(response))
+
+    def _chat_messages(self, messages: list[dict[str, Any]], *, response_format=None) -> dict[str, Any]:
         started, queued = time.perf_counter(), model_queue_seconds()
         self.last_usage = {}
         self.last_base_url = None
         if not self.spec.model:
             raise ValueError(f"Chat backend '{self.name}' has no model configured")
         payload: dict[str, Any] = {"model": self.spec.model, "messages": messages}
+        if response_format is not None:
+            payload["response_format"] = response_format
         for key, value in self.spec.default_params.items():
             if key not in _RESERVED_CHAT_PARAM_KEYS and key != "stage_max_tokens" and value is not None:
                 payload[key] = value
@@ -265,6 +275,7 @@ def _parse_usage(raw: Any) -> dict[str, int]:
 
 _RESERVED_CHAT_PARAM_KEYS = {
     "max_retries",
+    "response_format",
     "system_prompt",
     "timeout",
     "input_token_price",

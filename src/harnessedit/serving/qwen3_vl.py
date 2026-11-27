@@ -5,6 +5,7 @@ from harnessedit.serving.generator_adapters.common import _parse_max_memory, _js
 import argparse
 import base64
 import io
+import json
 import os
 import time
 import urllib.request
@@ -145,11 +146,32 @@ def _cap_image_pixels(messages, max_pixels):
                     item["image"] = image.resize((max(1, int(image.width * scale)), max(1, int(image.height * scale))), Image.Resampling.LANCZOS)
 
 
+def _structured_output_messages(messages, response_format):
+    if response_format is None:
+        return messages
+    kind = response_format.get("type") if isinstance(response_format, dict) else None
+    if kind == "json_object":
+        instruction = "Return exactly one valid JSON object. Do not add markdown or text outside the JSON object."
+    elif kind == "json_schema":
+        spec = response_format.get("json_schema")
+        if not isinstance(spec, dict) or not isinstance(spec.get("schema"), dict):
+            raise ValueError("json_schema response_format requires a schema object")
+        instruction = ("Return exactly one JSON object matching this schema. Follow required fields, types, "
+                       "enums, array limits, and additionalProperties exactly. Do not add markdown or text outside it.\n"
+                       "JSON Schema: " + json.dumps(spec["schema"], ensure_ascii=False, separators=(",", ":")))
+    else:
+        raise ValueError("response_format type must be json_object or json_schema")
+    messages = list(messages)
+    user_index = next((i for i in range(len(messages) - 1, -1, -1) if messages[i]["role"] == "user"), len(messages))
+    messages.insert(user_index, {"role": "system", "content": instruction})
+    return messages
+
+
 def _generate(processor: Any, model: Any, torch: Any, payload: dict[str, Any], defaults: argparse.Namespace):
     served_model = defaults.model_name or Path(defaults.model_path).name
     if payload.get("model") and Path(str(payload["model"])).name != Path(served_model).name:
         raise ValueError(f"requested model {payload['model']!r}, loaded service serves {served_model!r}")
-    messages = _request_messages(payload)
+    messages = _structured_output_messages(_request_messages(payload), payload.get("response_format"))
     official_pe = getattr(defaults, "method", None) == "qwen-edit-pe"
     if official_pe:
         _cap_image_pixels(messages, defaults.image_max_pixels)

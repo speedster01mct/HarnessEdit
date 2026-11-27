@@ -110,7 +110,8 @@ def prepare(*, settings_path="configs/training/warmup.yaml", config_dir="configs
             clients = None
             finished = ((work / "knowledge.json").is_file() and (work / "manifest.json").is_file()
                         and not read_json(work / "manifest.json").get("deferred_groups"))
-            if backend is None and extraction is None and not finished and any(observed_methods(r) for r in records):
+            needs_model = extraction is None or sum(len(output['rules']) for output in extraction['outputs']) > 1
+            if backend is None and not finished and needs_model and any(observed_methods(r) for r in records):
                 selection = service_groups or settings["experiment"].get("service_groups", "auto")
                 groups = resolve_vlm_groups(selection, model=model)
                 clients = {g: distillation_backend(base, g, options) for g in groups}
@@ -162,9 +163,11 @@ def prepare(*, settings_path="configs/training/warmup.yaml", config_dir="configs
                 "snapshot": (folder / "snapshot.json").relative_to(root).as_posix(),
                 "snapshot_sha256": digest((folder / "snapshot.json").read_bytes()), "identity": metadata["snapshot_id"]})
     status = "reused" if existed else "published" if knowledge["rules"] else "case_only"
+    merge_counts = metadata.get('merge_groups', {})
     print(f"[warmup/distill] status={status} observations={len(records)} "
           f"principles={len(knowledge['rules'])}/{metadata.get('max_rules_total', 64)} "
           f"used={metadata.get('used_principles', 0)} "
+          f"merged={merge_counts.get('merged', 0)} merge_fallback={merge_counts.get('fallback', 0)} "
           f"deferred={len(metadata.get('deferred_groups', []))} generator_calls=0 judge_calls=0", flush=True)
     return {**summary, "status": status, "technical_status": metadata["technical_status"],
             "snapshot": str(folder / "snapshot.json"), "rules": len(knowledge["rules"]),

@@ -17,32 +17,39 @@ class FakeVLMBackend:
     def think_json_messages(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
         self.last_usage = {"prompt_tokens": 32, "completion_tokens": 24, "total_tokens": 56}
         system = str(messages[0].get("content") or "") if messages else ""
-        if "Distill one observed editing method" in system:
+        if "Jointly distill the supplied task-family evidence" in system:
             import json
             payload = json.loads(messages[1]["content"])
-            methods = {
-                "Reason": "Use the saved solved goal_results to specify the target state; retain unresolved goals explicitly.",
+            guidance = {
+                "Reason": "Use the saved solved goal results to specify the target state; retain unresolved goals explicitly.",
                 "GroundTarget": "Use the confirmed image role and target binding; retain ambiguity when binding is uncertain.",
                 "AssembleInput": "Keep the established edit base and use the reference only for its assigned target properties.",
                 "ConsultSkill": "Bind the observed skill instructions to the matching task risk and preserve its stated boundaries.",
+                "Constrain": "Apply the observed change while retaining the stated preservation boundaries.",
+                "ConstructStructure": "Use the delivered structure only for its resolved layout relations.",
+                "Verify": "Check the known target state and repair only within the existing budget.",
             }
-            return {"conditions": "The current task has the same observed method requirements and input roles.",
-                    "guidance": methods.get(payload["method"], "Use the supplied delivered artifact for its stated goal and keep unresolved requirements explicit."),
-                    "exceptions": "Do not apply when the required artifact or input role is missing."}
-        if "Distill image-editing harness experience" in system:
+            principles = []
+            for method in payload.get("method_catalog", []):
+                if method not in guidance:
+                    continue
+                principles.append({"method": method,
+                    "conditions": "The case contains an observed method artifact and identifiable input roles.",
+                    "guidance": guidance[method],
+                    "exceptions": "Do not apply when the required artifact or input role is missing."})
+                if len(principles) >= payload.get("max_principles", 8):
+                    break
+            return {"principles": principles}
+        if "Consolidate similar principles from one task family" in system:
             import json
             payload = json.loads(messages[1]["content"])
-            rules = payload.get("candidate_rules", [])
-            if "evidence" in payload:
-                valid = [r for packet in payload["evidence"] for r in packet["observations"] if r["valid"]]
-                rules = [{"rule_id": "fixture", "conditions": "An explicit local recolor request",
-                    "recommendation": "Preserve unrelated shapes and use a minimal sufficient intervention.",
-                    "exceptions": "No claim about workflows not compared.", "evidence_kind": "single_path_observation",
-                    "support_ids": [r["trajectory_id"] for r in valid[:2]], "counterexample_ids": [],
-                    "scope": "Observed fixture generator and scoring contexts only."}] if valid else []
-            unique = {(r["conditions"], r["recommendation"]): r for r in rules}
-            return {"rules": [{**r, "execution_guidance": r.get("execution_guidance", "Use the current target and preserve unrelated content.")}
-                              for r in list(unique.values())[:payload["max_rules"]]], "remove_rule_ids": []}
+            candidates = payload.get("candidates", [])
+            if not candidates:
+                return {"principles": []}
+            first = candidates[0]
+            return {"principles": [{"source_candidates": [row["candidate_key"] for row in candidates],
+                "conditions": first["conditions"], "guidance": first["guidance"],
+                "exceptions": first["exceptions"]}]}
         if "one-shot task analyzer" in system:
             user_content = messages[1].get("content", []) if len(messages) > 1 else []
             image_count = sum(
@@ -139,6 +146,7 @@ class FakeVLMBackend:
                 },
             }
             return payload
+
         if "Explain how applicable experience helps" in system:
             import json
             context = json.loads(next(item["text"] for item in messages[1]["content"] if item.get("type") == "text"))
@@ -328,6 +336,9 @@ class FakeVLMBackend:
                 "rationale": "The local color edit succeeded and non-target content stayed stable.",
             }
         raise ValueError(f"fake VLM received unknown system prompt: {system[:160]}")
+
+    def think_json_schema_messages(self, messages, schema, *, name):
+        return self.think_json_messages(messages)
 
 
 class FakeGeneratorBackend:
