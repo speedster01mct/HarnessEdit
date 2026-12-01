@@ -14,7 +14,7 @@
 |---|---|
 | `scripts/serve.sh`、`serving/launch.py` | Bash 入口、部署预设和显式路径展开 |
 | `serving/launch.sh` | GPU/端口分配、进程启动、日志和退出清理 |
-| `serving/qwen3_vl.py` | 与旧版相同的 `AutoModelForImageTextToText` / `AutoProcessor` 本地加载、普通 VLM HTTP 推理 |
+| `serving/qwen3_vl.py` | 原生本地加载与 VLM 推理；`/v1/tokenize` 复用实际模板计算完整请求长度 |
 | `serving/image_edit.py`、`generator_adapters` | 沿用旧版的生成器加载和编辑路径 |
 | `serving/pool.py` | 端点与资源租约、就绪后发布服务清单、清理当前启动器拥有的进程 |
 
@@ -26,7 +26,7 @@ VLM 服务、图像服务与生成器适配器直接从原 `EditRouter/scripts/s
 |---|---|
 | `common` | 路径、原子读写、不可变资产、内容身份、样本契约、通用并发与 usage |
 | `runtime/profile/router/workflows/primitives` | 编辑方法与实际执行 |
-| `memory/knowledge` | 经验存储、检索、原则蒸馏、deployment 导出和技能资源 |
+| `memory` | 经验存储、检索、原则蒸馏、deployment 导出和技能资源；`distill_requests.py` 管理生成前预算和证据视图 |
 | `backends` | 客户端协议、图像传输和外部搜索 |
 | `serving` | HTTP 模型服务、适配器、进程生命周期、健康检查、资源租约和拓扑 |
 | `judging` | 通用 Outcome、训练 Harness Judge、评分契约和缓存 |

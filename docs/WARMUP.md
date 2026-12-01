@@ -71,7 +71,9 @@ Principle 在父类内联合阅读多个完整 Case。9B 必须为每条原则�
 
 当前协议为 `family_joint_v4`。响应包含 `method`、`required_methods`、`conditions`、`guidance`、`exceptions`、`evidence_keys`、`counterexample_keys` 和 `comparison_keys`。方法名和短证据编号都来自本次请求的枚举；Python 将编号映射为真实轨迹、比较和反例。`support_ids` 记录方法事实依据，`comparison_ids` 单独保留比较双方；比较基线不会自动变成原则的执行适用 workflow。`required_methods` 可以表达共同观察到的能力组合，只有当前 recipe 能提供全部所需能力时才使用该原则。
 
-`chunk_bytes` 是批次目标，完整 Case 不拆开。字段按结构摘要，保留结论、错误、约束、图像角色和首尾文本，并标记省略部分。完整请求在服务端分词后检查 `max_input_tokens`（默认 16384）和模型上下文，输出预算默认 4096 tokens。`chunk_bytes` 不是 token 上限；极长指令或异常大的单 Case 仍需调整输入预算。
+`chunk_bytes` 是批次目标，完整 Case 不拆开。提取、局部修复和合并在生成前都调用当前 VLM 服务的 `/v1/tokenize`，用同一 processor 和聊天模板精确计算完整请求，计入 system、schema、证据及修复上下文。输入同时受 `max_input_tokens`（默认 16384）和模型上下文减去输出预算的限制；输出默认 4096 tokens。token 检查不执行模型生成，也不计为 VLM 生成调用或格式重试。更新本版本后需重新启动 `serve.sh`，让已驻留服务加载该端点。
+
+发送视图省去由 Python 管理的重复运行哈希、生成参数和合并来源 scope；原始轨迹与比较资格保留。仍超限时逐级摘要文本，保留全部 Case、workflow、方法和证据编号、比较关系，并标记文本省略；过长的修复响应仅带有标记的首尾片段。合并不会截断候选的条件、指导和例外。若最小视图仍超限，提取组明确记为 `deferred`、`error_kind=input_budget`，合并保留全部候选并记为 fallback，继续处理其他组；不会用 HTTP 400 中止整轮。此类组需调整输入预算或减少单 Case 的异常规模后再处理。
 
 本地服务沿用原 EditRouter 的原生 `model.generate()`。`response_format` 中的 schema 合并到首条 system 消息，限定 JSON 对象、字段、方法和证据编号；提炼端用项目内的标准库代码严格检查当前协议的对象、数组、字符串、必需字段、额外字段、枚举、长度及唯一性，再检查证据和能力组合。整个链路不导入 `lmformatenforcer` 或 `jsonschema`。
 
@@ -84,7 +86,9 @@ Warm-Online 每个 batch 先定位受影响的 family，补齐这些类别的历
 
 ## 格式异常、恢复与旧运行迁移
 
-蒸馏时终端逐批显示提炼进度，包括已处理 / 总组数、完成 / 空 / 暂缓数、本次命令新增的重试、耗时和预计剩余时间；暂缓组会附最近错误。请求目录 `progress.json` 同步记录提炼状态；候选合并阶段另显示 merged / fallback，并写入 `merge_progress.json`。`distillation.jsonl` 保存两阶段每次尝试的 response、error、attempt、usage 和 finish_reason。JSON Schema 约束用于降低格式错误；提炼的契约错误仍最多局部修复一次，之后记为 `deferred` 并继续其他组。恢复时只补 deferred 提炼组和 fallback 合并组，已成功组不重新调用。正常空结果记为 `empty`；缺字段、截断或解析失败不会被当作空经验。合并响应不符合候选分组契约时保留全部原候选并标记 fallback，本轮不循环重试，下次恢复可以补做。服务断连、文件损坏和内部程序错误仍明确报错。
+蒸馏时终端逐批显示提炼进度，包括已处理 / 总组数、完成 / 空 / 暂缓数、本次命令新增的生成重试、耗时和预计剩余时间；暂缓组会附最近错误。`input=12345/16384 view=summary_240` 表示最终请求的实际输入 token 数、有效预算和证据文本摘要级别；`view=full` 表示无需进一步摘要。请求目录 `progress.json` 同步记录提炼状态；候选合并阶段另显示 merged / fallback，并写入 `merge_progress.json`。`distillation.jsonl` 保存两阶段每次尝试的 response、error、attempt、usage、finish_reason，以及 input_tokens、input_token_budget、input_view、token_checks 和 generated。JSON Schema 提示用于降低格式错误；提炼的契约错误仍最多局部修复一次，之后记为 `deferred` 并继续其他组。恢复时只补 deferred 提炼组和 fallback 合并组，已成功组不重新调用。正常空结果记为 `empty`；缺字段、截断或解析失败不会被当作空经验。重复原则先合并证据再校验 ID；非有限 JSON 数值作为格式问题修复。合并响应不符合候选分组契约时保留全部原候选并标记 fallback，本轮不循环重试，下次恢复可以补做。服务断连、文件损坏和内部程序错误仍明确报错。
+
+`ConsultSkill` 只读取编辑方法，不检测图像或计算框；指导可使用 GroundTarget 已提供的框，也可说明不能产生框。文本校验只拦截明确将图像检测、定位或框生成归给 ConsultSkill 的正向表述，不因出现 `bounding box` 一词直接拒绝。方法是否实际执行、证据是否支持该能力组合仍由独立契约校验。
 
 | `technical_status` | 含义 |
 |---|---|
@@ -101,10 +105,11 @@ bash scripts/run_warmup.sh --generator flux --stage distill
 # 读取旧 history，新 memory 默认写共享根；不重生成或重评 Train
 bash scripts/run_warmup.sh --generator qwen_image2.1 --stage distill \
   --source-history /path/to/old/history/qwen_image2.1/collection-id \
-  --resume-distill /path/to/old/memory/qwen_image2.1/distilled/distillation-id
+  --resume-distill /path/to/old/memory/qwen_image2.1/requests/request-id
 ```
 
 新版协议 `family_joint_v4` 与旧 v3 响应不兼容。`--resume-distill` 核对轨迹、模型、协议和组身份，只复用兼容响应；旧 history 可直接重新进行 9B 提炼，不重生成、不重新评分。旧日志和已发布快照保留原字节。`--reuse-extract` 仅用于显式导入完整、可验证的旧候选；旧候选仍保留原来的证据精度，不能获得 v4 的精确证据选择保证。
+崩溃后未发布快照时，`--resume-distill` 指向旧的 `requests/<request-id>`，其中应有 `request.json`、`trajectories.jsonl` 和 `distillation.jsonl`；也支持已经发布的 `distilled/<distillation-id>`。本次修复保留 v4 组身份，可显式复用仍通过校验的成功组。
 若显式 `--resume /旧工作区`，新产物也写该工作区。要写回默认共享目录，使用上面的 `--source-history` / `--resume-distill`，省略 `--resume`。
 
 ## 补采与两机分片

@@ -87,7 +87,7 @@ routing:
       max_rules_per_call: 8  # Candidate cap and merge batch size; at most two consolidation passes.
       chunk_bytes: 24000  # Batch target; keep each complete multi-workflow Case together.
       max_tokens: 4096
-      max_input_tokens: 16384  # Full tokenized request, including schema and repair context.
+      max_input_tokens: 16384  # Preflight via the serving tokenizer; includes schema and repair context.
       max_retries: 1  # One local repair; remaining format errors defer only that group.
       timeout_seconds: 600
   signature_axis_weights:

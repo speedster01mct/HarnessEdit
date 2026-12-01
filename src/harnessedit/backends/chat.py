@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import re
 import time
@@ -17,6 +18,17 @@ from harnessedit.serving.pool import model_lease, model_queue_seconds, record_se
 
 class ChatRequestError(RuntimeError):
     """Raised when a chat or vision backend request fails."""
+
+
+def _reject_json_constant(value):
+    raise ValueError(f"{value} is not valid JSON")
+
+
+def _finite_json_float(value):
+    number = float(value)
+    if not math.isfinite(number):
+        _reject_json_constant(value)
+    return number
 
 
 def _is_local_http_url(url: str) -> bool:
@@ -97,11 +109,17 @@ class ChatCompletionBackend:
         response = self._chat_messages(messages, response_format=response_format)
         content = self._message_text(response)
         try:
-            return json.loads(content)
-        except json.JSONDecodeError:
+            return json.loads(content, parse_constant=_reject_json_constant, parse_float=_finite_json_float)
+        except ValueError:
             return {"invalid_json_response": content}
 
-    def _chat_messages(self, messages: list[dict[str, Any]], *, response_format=None) -> dict[str, Any]:
+    def count_json_schema_tokens(self, messages, schema, *, name):
+        """Measure the full request using the serving model's actual chat template."""
+        response_format = {"type": "json_schema", "json_schema": {
+            "name": name, "strict": True, "schema": schema}}
+        return self._chat_messages(messages, response_format=response_format, tokenize=True)
+
+    def _chat_messages(self, messages: list[dict[str, Any]], *, response_format=None, tokenize=False) -> dict[str, Any]:
         started, queued = time.perf_counter(), model_queue_seconds()
         self.last_usage = {}
         self.last_base_url = None
@@ -123,8 +141,9 @@ class ChatCompletionBackend:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         with model_lease(self.spec.base_url) as base_url:
             self.last_base_url = base_url
+            endpoint = "tokenize" if tokenize else "chat/completions"
             request = urllib.request.Request(
-                f"{base_url.rstrip('/')}/chat/completions",
+                f"{base_url.rstrip('/')}/{endpoint}",
                 data=body,
                 headers=self._headers(base_url), method="POST")
             raw, _ = urlopen_with_retry(
@@ -140,6 +159,8 @@ class ChatCompletionBackend:
             ) from exc
         if not isinstance(response, dict):
             raise ChatRequestError(f"{self.name} response must be a JSON object")
+        if tokenize:
+            return response
         self.last_usage = _parse_usage(response.get("usage"))
         timing = dict(response.get("timing") or {})
         record_server_queue(timing.get("queue_seconds", 0))

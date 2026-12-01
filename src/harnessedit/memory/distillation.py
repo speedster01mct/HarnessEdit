@@ -18,6 +18,7 @@ from harnessedit.memory.knowledge import (
 )
 from harnessedit.memory.trajectory_store import comparable_pairs
 from harnessedit.memory.evidence import evidence_packet
+from harnessedit.memory.distill_requests import think_principles, DistillInputBudgetError
 from harnessedit.memory.applicability import (
     category_groups,
     case_descriptions,
@@ -32,7 +33,9 @@ Return zero or more concise principles; use [] when the evidence supports none. 
 Consider workflow cases together to identify reusable execution methods, shared conditions and real limits.
 Each principle names one method exactly from method_catalog. Describe how to apply that observed method;
 do not recommend or switch workflows. Use only methods and capabilities present in the supplied evidence.
-ConsultSkill reads methods, not images or bounding boxes. GroundTarget binds targets, not masks.
+ConsultSkill retrieves editing instructions; it cannot inspect images or compute bounding boxes.
+It may explain how to use bindings already supplied by GroundTarget. Cite both methods when both are needed.
+GroundTarget binds targets, not masks.
 Use established image roles; do not guess unresolved states or use a layout as an appearance answer.
 Do not invent tools, change generator parameters/budgets, memorize answers, or claim unsupported quality gains.
 Single paths support execution facts only. Relative quality requires compatible supplied comparisons;
@@ -50,16 +53,18 @@ Merge only principles with compatible applicability; retain distinct conditions 
 Return JSON {"principles":[{"source_candidates":["c01","c02"],"conditions":"...","guidance":"...","exceptions":"..."}]}.
 The source_candidates arrays must partition the supplied candidates exactly once. Do not drop any candidate.
 Keep every source in its own output entry when it should not be merged. Do not add methods, claims or evidence.
+ConsultSkill retrieves instructions; only GroundTarget may supply image-derived target bindings.
+Mentioning an existing bounding box does not mean ConsultSkill produced it.
 Evidence references and rule IDs are owned by Python and are not part of this response.
 """
 
 def implementation():
     return digest({name: digest(Path(__file__).with_name(name).read_bytes())
-                   for name in ("distillation.py", "evidence.py", "knowledge.py", "context.py", "readonly.py", "retrieval.py", "trajectory_store.py", "similarity.py", "applicability.py", "categories.py", "distill_protocol.py")})
+                   for name in ("distillation.py", "distill_requests.py", "evidence.py", "knowledge.py", "context.py", "readonly.py", "retrieval.py", "trajectory_store.py", "similarity.py", "applicability.py", "categories.py", "distill_protocol.py")})
 
 
 def call_costs(calls):
-    calls = [row for row in calls if not row.get("cached")]
+    calls = [row for row in calls if not row.get("cached") and row.get("generated", True)]
     return {"vlm_calls": len(calls),
         "input_tokens": sum(c["usage"].get("prompt_tokens", c["usage"].get("input_tokens", 0)) for c in calls),
         "output_tokens": sum(c["usage"].get("completion_tokens", c["usage"].get("output_tokens", 0)) for c in calls)}
@@ -357,11 +362,6 @@ def _merge_rule(text, source_rules, method, persistent_ids=()):
     return rule
 
 
-def _think_json_schema(client, messages, schema, name):
-    request = getattr(client, 'think_json_schema_messages', None)
-    return request(messages, schema, name=name) if request else client.think_json_messages(messages)
-
-
 def distill(records, backend, folder, settings, *, parent=None, observed=None, backends=None,
             max_new_rules=None,
             extraction=None, previous_run=None):
@@ -438,7 +438,7 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
         def result(raw):
             candidates = candidate_response(raw, group, max_rules=int(settings.get('max_rules_per_call', 8)))
             rules = [make_rule({**text, 'method': text['method']}, group, records) for text in candidates]
-            _ground_rules(rules, records, max_rules=len(rules))
+            rules = _deduplicate_rules(rules, records)
             return {'status': 'completed' if rules else 'empty', 'rules': rules}
 
         cached_candidates = []
@@ -494,14 +494,15 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
                 'max_tokens': settings.get('max_tokens', 4096)}
             client.last_usage = {}
             try:
-                response = _think_json_schema(client, [
-                    {'role': 'system', 'content': SYSTEM},
-                    {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}],
-                    schema, 'warmup_principles_v4')
+                response = think_principles(client, SYSTEM, payload, schema,
+                                            'warmup_principles_v4', settings, entry)
                 entry['response'] = response
                 if getattr(client, 'last_finish_reason', None) == 'length':
                     raise DistillContractError('response truncated at max_tokens; return fewer concise principles')
                 entry.update(result(response), valid=True)
+            except DistillInputBudgetError as exc:
+                entry.update(error=f'{type(exc).__name__}: {exc}', error_kind='input_budget',
+                             status='deferred', rules=[])
             except DistillContractError as exc:
                 last = f'{type(exc).__name__}: {exc}'
                 entry.update(error=last, error_kind='format_or_contract', status='deferred', rules=[])
@@ -511,12 +512,11 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
                 append(entry)
                 raise
             entry.update(usage=dict(getattr(client, 'last_usage', {})),
-                         finish_reason=getattr(client, 'last_finish_reason', None))
+                         finish_reason=getattr(client, 'last_finish_reason', None) if entry.get('generated') else None)
             append(entry)
-            if entry['valid']:
-                retry_count = attempt
+            retry_count += int(attempt > 0 and entry.get('generated', False))
+            if entry['valid'] or entry.get('error_kind') == 'input_budget':
                 break
-            retry_count = attempt
         checkpoint = {**entry, 'sha256': digest(entry)}
         atomic_json(path, checkpoint)
         return {**checkpoint, 'retries_this_run': retry_count}
@@ -540,6 +540,8 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
                 'eta_seconds': round(eta, 1), 'retries': retries_this_run, 'errors': dict(errors)})
             print(f"[distill] groups={done}/{total} completed={counts['completed']} empty={counts['empty']} "
                   f"deferred={counts['deferred']} retries={retries_this_run} elapsed={elapsed:.0f}s eta={eta:.0f}s" +
+                  (f" input={value['input_tokens']}/{value['input_token_budget']} view={value['input_view']}"
+                   if 'input_tokens' in value else "") +
                   (f" last_error={value['error'][:180].replace(chr(10), ' ')}" if value.get('error') else ""),
                   flush=True)
         return value
@@ -622,7 +624,7 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
                 rule = _merge_rule(text, source_rules, job['method'], {r['rule_id'] for r in parent['rules']})
                 _ground_rules([rule], records, max_rules=1)
                 output.append(rule)
-            return output
+            return _deduplicate_rules(output, records)
 
         def process_merge(job, worker, position):
             client = clients[worker]
@@ -667,17 +669,16 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
                 'max_tokens': settings.get('max_tokens', 4096)}
             client.last_usage = {}
             try:
-                response = _think_json_schema(client, [
-                    {'role': 'system', 'content': MERGE_SYSTEM},
-                    {'role': 'user', 'content': json.dumps(job['payload'], ensure_ascii=False)}],
-                    merge_schema(job), 'warmup_principle_merge_v4')
+                response = think_principles(client, MERGE_SYSTEM, job['payload'], merge_schema(job),
+                                            'warmup_principle_merge_v4', settings, entry)
                 entry['response'] = response
                 if getattr(client, 'last_finish_reason', None) == 'length':
                     raise DistillContractError('merge response truncated at max_tokens')
                 value = merge_result(response, job)
                 entry.update(valid=True, rules=value, status='merged')
-            except DistillContractError as exc:
-                entry.update(error=f'{type(exc).__name__}: {exc}', error_kind='merge_contract',
+            except (DistillContractError, DistillInputBudgetError) as exc:
+                entry.update(error=f'{type(exc).__name__}: {exc}',
+                             error_kind='input_budget' if isinstance(exc, DistillInputBudgetError) else 'merge_contract',
                              rules=copy.deepcopy(job['candidates']), status='fallback')
             except Exception as exc:
                 entry.update(error=f'{type(exc).__name__}: {exc}', error_kind='service_or_internal',
@@ -709,6 +710,8 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
                     'errors': dict(merge_errors)})
                 print(f"[distill] merge_pass={pass_index + 1} merge={done}/{total} merged={counts['merged']} fallback={counts['fallback']} "
                       f"elapsed={elapsed:.0f}s eta={eta:.0f}s" +
+                      (f" input={value['input_tokens']}/{value['input_token_budget']} view={value['input_view']}"
+                       if 'input_tokens' in value else "") +
                       (f" last_error={value['error'][:180].replace(chr(10), ' ')}" if value.get('error') else ""),
                       flush=True)
             return value

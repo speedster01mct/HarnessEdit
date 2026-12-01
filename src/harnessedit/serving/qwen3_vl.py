@@ -158,7 +158,7 @@ def _structured_output_messages(messages, response_format):
     return messages
 
 
-def _generate(processor: Any, model: Any, torch: Any, payload: dict[str, Any], defaults: argparse.Namespace):
+def _prepare_inputs(processor, payload, defaults):
     served_model = defaults.model_name or Path(defaults.model_path).name
     if payload.get("model") and Path(str(payload["model"])).name != Path(served_model).name:
         raise ValueError(f"requested model {payload['model']!r}, loaded service serves {served_model!r}")
@@ -184,15 +184,24 @@ def _generate(processor: Any, model: Any, torch: Any, payload: dict[str, Any], d
     )
     if official_pe and "mm_token_type_ids" not in inputs and hasattr(processor, "create_mm_token_type_ids"):
         inputs["mm_token_type_ids"] = processor.create_mm_token_type_ids(inputs["input_ids"])
+    return inputs
+
+
+def _context_limit(model):
+    config = getattr(model, "config", None)
+    return getattr(getattr(config, "text_config", config), "max_position_embeddings", None)
+
+
+def _generate(processor: Any, model: Any, torch: Any, payload: dict[str, Any], defaults: argparse.Namespace):
+    inputs = _prepare_inputs(processor, payload, defaults)
+    official_pe = getattr(defaults, "method", None) == "qwen-edit-pe"
     input_length = int(inputs["input_ids"].shape[-1])
     temperature = float(payload.get("temperature", defaults.temperature))
     generate_kwargs: dict[str, Any] = {
         "max_new_tokens": int(payload.get("max_tokens", defaults.max_new_tokens)),
         "do_sample": temperature > 0,
     }
-    model_config = getattr(model, "config", None)
-    config = getattr(model_config, "text_config", model_config)
-    context_limit = getattr(config, "max_position_embeddings", None)
+    context_limit = _context_limit(model)
     input_budget = payload.get("max_input_tokens")
     if input_budget is not None and input_length > int(input_budget):
         raise ValueError(f"structured input has {input_length} tokens; max_input_tokens={input_budget}; reduce evidence summary size")
@@ -286,6 +295,22 @@ def _create_app(processor: Any, model: Any, torch: Any, args: argparse.Namespace
     @app.post("/chat/completions")
     def completions_alias(payload: dict[str, Any]) -> dict[str, Any]:
         return completions_impl(payload)
+
+    @app.post("/v1/tokenize")
+    @app.post("/tokenize")
+    def tokenize(payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            with inference_lock:
+                inputs = _prepare_inputs(processor, payload, args)
+                context = _context_limit(model)
+                budget = payload.get("max_input_tokens")
+                if context:
+                    available = context - int(payload.get("max_tokens", args.max_new_tokens))
+                    budget = min(int(budget), available) if budget is not None else available
+                return {"input_tokens": int(inputs["input_ids"].shape[-1]),
+                        "input_token_budget": budget}
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return app
 

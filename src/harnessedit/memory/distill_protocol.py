@@ -305,5 +305,18 @@ def validate_method_text(value, method):
         raise ValueError("guidance must not choose or invent a workflow; describe only the supplied method")
     if re.search(r"\b(?:seed|steps|guidance_scale)\s*(?:=|to|of)?\s*\d|\b(?:change|adjust|reduce|increase)\b[^.!?]{0,40}\b(?:seed|steps|generator|guidance_scale)\b", text, re.I):
         raise ValueError("fixed generator parameters cannot be changed by a principle")
-    if method == "ConsultSkill" and re.search(r"\b(?:bbox|bounding box(?:es)?|visual localization|precise coordinates)\b", value["guidance"], re.I):
-        raise ValueError("ConsultSkill reads methods; it does not inspect images or produce bounding boxes")
+    if method == "ConsultSkill":
+        # Reject an explicit attribution, not every mention of geometry. Skills
+        # can explain how to use bindings supplied by a different primitive.
+        claim = re.compile(
+            r"\bConsultSkill\s+(?:(?:to|can|should|must|will|directly)\s+)*"
+            r"(?:inspect(?:s)?|analy[sz]e(?:s)?|detect(?:s)?|locali[sz]e(?:s)?|locate(?:s)?|ground(?:s)?|"
+            r"produce(?:s)?|generate(?:s)?|compute(?:s)?|infer(?:s)?|establish(?:es)?|extract(?:s)?|output(?:s)?)\b"
+            r"(?:(?!\b(?:instructions?|methods?|guidance|GroundTarget)\b)[^.!?;\n]){0,60}"
+            r"\b(?:images?|pixels?|bbox(?:es)?|bounding box(?:es)?|coordinates?|objects?|targets?|masks?)\b", re.I)
+        for match in claim.finditer(value["guidance"]):
+            prefix = value["guidance"][:match.start()]
+            if re.search(r"\b(?:do not|don't|never|avoid)\s+(?:use|ask|invoke|run)\s*$", prefix, re.I):
+                continue
+            raise ValueError("ConsultSkill only retrieves instructions; it cannot inspect images or compute boxes. "
+                             "Use existing GroundTarget bindings and list GroundTarget in required_methods when needed")

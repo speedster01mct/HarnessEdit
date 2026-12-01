@@ -150,6 +150,27 @@ def test_supplied_bad_principle_cannot_get_an_executable_instruction(response, m
         text_response(response, method)
 
 
+@pytest.mark.parametrize('guidance', [
+    'Use bounding boxes already supplied by GroundTarget to apply the retrieved editing instructions.',
+    'ConsultSkill reads the editing method; GroundTarget supplies bounding boxes.',
+    'ConsultSkill does not inspect images or produce bounding boxes.',
+    'Never use ConsultSkill to generate bounding boxes.',
+    'ConsultSkill should produce instructions that refer to bounding boxes supplied by GroundTarget.',
+])
+def test_skill_guidance_can_refer_to_existing_geometry_or_state_its_limits(guidance):
+    assert text_response({**GOOD, 'guidance': guidance}, 'ConsultSkill')['guidance'] == guidance
+
+
+@pytest.mark.parametrize('guidance', [
+    'ConsultSkill generates bounding boxes for the target.',
+    'Use ConsultSkill to inspect the source image.',
+    'ConsultSkill should localize target objects.',
+])
+def test_skill_guidance_still_cannot_claim_image_inspection_or_localization(guidance):
+    with pytest.raises(ValueError, match='only retrieves instructions'):
+        text_response({**GOOD, 'guidance': guidance}, 'ConsultSkill')
+
+
 def test_service_failure_is_not_hidden_as_no_experience(tmp_path):
     client = Client(lambda _: (_ for _ in ()).throw(RuntimeError('connection refused')))
     with pytest.raises(RuntimeError, match='connection refused'):
