@@ -30,6 +30,7 @@ Independent pools (default: eight A800s):
   --log-dir DIR                Service logs (outputs/services/default/logs).
   --host HOST                  Bind host (127.0.0.1).
   --dry-run                    Print assignments without loading or writing files.
+  --startup-timeout SECONDS    Wait for all model health endpoints before publishing (1800).
 
 Specialist baselines:
   --prompt-enhancer ID        qwen-edit-pe, editthinker, hunyuan-promptenhancer-edit.
@@ -149,6 +150,7 @@ port_stride="10"
 bind_host="127.0.0.1"
 log_dir_arg="outputs/services/default/logs"
 dry_run=0
+startup_timeout="${EDITROUTER_STARTUP_TIMEOUT:-1800}"
 shutdown_timeout="${EDITROUTER_SHUTDOWN_TIMEOUT:-15}"
 [[ "$shutdown_timeout" =~ ^[0-9]+([.][0-9]+)?$ ]] || die "EDITROUTER_SHUTDOWN_TIMEOUT must be non-negative seconds"
 
@@ -247,6 +249,11 @@ while (($#)); do
       dry_run=1
       shift
       ;;
+    --startup-timeout)
+      (($# >= 2)) || die "$1 requires seconds"
+      startup_timeout="$2"
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -271,6 +278,7 @@ generator_base_port=$((10#$generator_base_port))
 pe_base_port=$((10#$pe_base_port))
 max_used_memory_mib=$((10#$max_used_memory_mib))
 [[ "$port_stride" =~ ^[1-9][0-9]*$ ]] || die "--port-stride must be a positive integer"
+[[ "$startup_timeout" =~ ^[0-9]+([.][0-9]+)?$ && "$startup_timeout" =~ [1-9] ]] || die "--startup-timeout must be positive seconds"
 
 python_bin="${PYTHON_BIN:-python}"
 command -v "$python_bin" >/dev/null 2>&1 || die "Python executable not found: $python_bin"
@@ -447,6 +455,14 @@ done
 [[ -d "$generator_model_path" ]] || die "Generator model directory does not exist: $generator_model_path"
 [[ -z "$pe_method" || -d "$pe_model_path" ]] || die "PE model directory does not exist: $pe_model_path"
 configure_generator_python
+dependency_roles=(--role vlm --role judge)
+[[ -z "$pe_method" ]] || dependency_roles+=(--role prompt_enhancer)
+if [[ -z "$generator_env" ]]; then
+  "$python_bin" -m harnessedit.serving.dependencies "${dependency_roles[@]}" --role generator --generator "$generator_id" || exit $?
+else
+  "$python_bin" -m harnessedit.serving.dependencies "${dependency_roles[@]}" || exit $?
+  "${generator_python[@]}" -m harnessedit.serving.dependencies --role generator --generator "$generator_id" || exit $?
+fi
 for port in "${!claimed_ports[@]}"; do
   port_available "$bind_host" "$port" || die "service port is already in use: $bind_host:$port"
 done
@@ -507,8 +523,6 @@ if [[ -n "$pe_method" ]]; then
   pool_command+=(--pe-method "$pe_method" --pe-model "$pe_model_name" --pe-base-port "$pe_base_port")
   for devices in "${pe_assignments[@]}"; do pool_command+=(--pe-devices "$devices"); done
 fi
-"${pool_command[@]}"
-
 for role in "${roles[@]}"; do
   if [[ "$role" == "vlm" ]]; then
     assignments=("${vlm_assignments[@]}"); base_port="$vlm_base_port"
@@ -550,6 +564,13 @@ for role in "${roles[@]}"; do
     service_logs+=("$log_dir/${role}_${index}.log")
   done
 done
+pool_command+=(--wait --startup-timeout "$startup_timeout")
+for pid in "${pids[@]}"; do pool_command+=(--pid "$pid"); done
+if ! "${pool_command[@]}"; then
+  report_exited_services
+  exit 1
+fi
+printf 'All model services are ready.\n'
 set +e
 wait -n "${pids[@]}"
 status=$?

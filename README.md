@@ -12,7 +12,7 @@
 
 ```bash
 cd /home1/mct/ThinkwIMG/harnessedit
-python -m pip install -e '.[serving]'
+"${PYTHON_BIN:-python}" -m pip install -e '.[serving]'
 ```
 
 | 用途 | 默认位置 |
@@ -57,6 +57,10 @@ bash scripts/serve.sh --preset configs/serving/supplement.yaml
 # 仅检查八卡分配和本地路径，不加载模型
 bash scripts/serve.sh --visible-devices 0,1,2,3,4,5,6,7 --include-busy --dry-run
 ```
+
+启动器先在实际服务 Python 环境中检查依赖，缺包时一次列出包名、Python 路径和安装命令，再加载模型。框架服务需要 `lm-format-enforcer` 和 `jsonschema`；独立 Judge/改写器不因缺少 distill 包而失败。使用 `PYTHON_BIN` 时应在对应解释器中安装依赖；独立 `--generator-env` 会另检查其生成器环境。`environments/environment.yml` 已包含框架结构化输出依赖。
+
+模型加载期间会显示 `Models loading`；全部端点通过 `/health` 和模型身份检查后才发布 `pool.json`，并显示 `All model services are ready.`，此后再开启 warm-up 或实验。默认最多等待 1800 秒，可用 `--startup-timeout 2400` 调整。`--dry-run` 只检查分配和配置，不验证模型 Python 依赖。
 
 `default`、`supplement`、`baselines`、`external` 预设的主服务布局一致。自动探测时要求八张可用卡，不会因卡忙而静默缩减模型副本。手动覆盖需同时指定 `--vlm-gpus`、`--judge-gpus`、`--generator-gpus`；三类主模型不可重叠。
 

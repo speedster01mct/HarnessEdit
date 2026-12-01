@@ -170,8 +170,8 @@ def test_model_loader_never_downloads_and_resolves_both_checkpoint_roles(tmp_pat
     processor, auto = Mock(), Mock()
     args = _parser().parse_args(['--model-path', str(tmp_path / model)])
     modules = {'torch': SimpleNamespace(bfloat16='bf16'),
-               'lmformatenforcer': SimpleNamespace(),
-               'transformers': SimpleNamespace(AutoModelForMultimodalLM=auto, AutoProcessor=processor)}
+               'lmformatenforcer': None,
+               'transformers': SimpleNamespace(AutoModelForImageTextToText=auto, AutoProcessor=processor)}
     with patch.dict(sys.modules, modules):
         _load_model(args)
     processor.from_pretrained.assert_called_once_with(str(tmp_path / model), local_files_only=True)

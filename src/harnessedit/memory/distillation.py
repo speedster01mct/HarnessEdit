@@ -384,6 +384,7 @@ def distill(records, backend, folder, settings, *, parent=None, observed=None, b
     model = getattr(getattr(backend, 'spec', None), 'model', getattr(backend, 'name', 'unknown'))
     identity = digest({'records': records, 'parent': parent, 'observed': observed,
         'settings': settings, 'protocol': PROTOCOL, 'prompt': SYSTEM,
+        'max_new_rules': max_new_rules, 'extraction': extraction,
         'implementation': implementation(), 'model': model})
     saved_path = folder / 'knowledge.json'
     if saved_path.is_file():

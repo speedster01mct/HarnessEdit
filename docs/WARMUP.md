@@ -25,6 +25,8 @@ bash scripts/run_warmup.sh
 bash scripts/run_warmup.sh --generator flux --dry-run
 ```
 
+启动服务的 Python 环境须先安装 `.[serving]`（包括 `lm-format-enforcer`、`jsonschema`），使用 `PYTHON_BIN` 时安装到同一个解释器。启动器会在加载权重前检查依赖；等待终端出现 `All model services are ready.` 后，再执行 warm-up。缺依赖的安装命令会在启动器报错中列出。
+
 **distill 只调用框架 9B**，不生成图片、不评分，也不增加 27B 规则审查。27B 只负责 collect / Dev 的既有质量评分；另外两类服务可在 distill 时保持驻留。模型路径覆盖见 [README](../README.md#启动服务)。
 
 ## 分阶段执行

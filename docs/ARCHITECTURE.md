@@ -8,6 +8,20 @@
 
 编辑请求只有一个执行链：TaskRequest → Profile → Router → Workflow / Primitives → Input assembly → Generator → Artifacts。CLI、benchmark、训练和定性实验复用 `runtime.factory.build_runtime`；测试与离线演示通过显式 backend 注入复用同一构建路径。
 
+服务实现沿用原 EditRouter 的 Bash 进程管理和本地模型加载主干，当前职责为：
+
+| 服务文件 | 职责 |
+|---|---|
+| `scripts/serve.sh`、`serving/launch.py` | Bash 入口、部署预设和显式路径展开 |
+| `serving/launch.sh` | GPU/端口分配、进程启动、日志和退出清理 |
+| `serving/qwen3_vl.py` | 与旧版相同的 `AutoModelForImageTextToText` / `AutoProcessor` 本地加载、普通 VLM HTTP 推理 |
+| `serving/structured_output.py` | 仅结构化请求使用的 schema 提示和 token 约束；第三方解码库延迟导入 |
+| `serving/image_edit.py`、`generator_adapters` | 沿用旧版的生成器加载和编辑路径 |
+| `serving/dependencies.py` | 在各自 Python 环境中一次检查依赖，权重加载前报告问题 |
+| `serving/pool.py` | 端点与资源租约、就绪后发布服务清单、清理当前启动器拥有的进程 |
+
+独立 Judge 和改写器的普通推理不加载 distill 解码包。主框架预检仍要求结构化依赖，以支持 warm-up 提炼；这些包同步列在 `pyproject.toml` 与 `environments/environment.yml`。模型加载就绪后才发布活动池，避免任务把仍在加载的进程当作可用端点。
+
 ## 模块职责
 
 | 模块 | 所有权 |

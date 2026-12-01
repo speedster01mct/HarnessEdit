@@ -468,6 +468,44 @@ def stop_service_groups(pids: list[int], *, grace_seconds: float = 15.0) -> None
         raise RuntimeError(f"service process groups still alive after SIGKILL: {sorted(remaining)}")
 
 
+def wait_for_pool(pool, pids, timeout):
+    """Publish only after all owned workers answer with the expected identity."""
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("service startup timeout must be positive seconds")
+    pending = {(role, index): item for role in ("vlm", "judge", "generator", "prompt_enhancer")
+               for index, item in enumerate(pool.get(role, []))}
+    opener = build_opener(ProxyHandler({}))
+    deadline, last_notice = time.monotonic() + timeout, 0.
+    while pending:
+        for pid in pids:
+            try:
+                state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+            except FileNotFoundError:
+                state = "X"
+            if state in {"Z", "X"}:
+                raise RuntimeError(f"model worker {pid} exited while loading; inspect service logs")
+        for key, item in list(pending.items()):
+            try:
+                with opener.open(item["base_url"].removesuffix("/v1") + "/health", timeout=1) as response:
+                    health = json.loads(response.read())
+                    if response.status != 200 or health.get("status") != "ok":
+                        continue
+            except OSError:
+                continue  # The owned process is still loading and has not opened HTTP yet.
+            if item.get("model") and Path(health.get("model", "")).name != Path(item["model"]).name:
+                raise RuntimeError(f"{key}: health model differs from {item['model']!r}")
+            if item.get("generator_id") and canonical_generator(health.get("generator_id")) != canonical_generator(item["generator_id"]):
+                raise RuntimeError(f"{key}: health generator differs from {item['generator_id']!r}")
+            pending.pop(key)
+        if pending:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"service startup timed out; still loading: {list(pending)}")
+            if time.monotonic() - last_notice >= 30:
+                print(f"Models loading: {list(pending)}", flush=True)
+                last_notice = time.monotonic()
+            time.sleep(min(2., max(0., deadline - time.monotonic())))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -489,6 +527,9 @@ def main() -> None:
     publish.add_argument("--vlm-base-port", type=int, required=True)
     publish.add_argument("--generator-base-port", type=int, required=True)
     publish.add_argument("--port-stride", type=int, required=True)
+    publish.add_argument("--wait", action="store_true")
+    publish.add_argument("--pid", type=int, action="append", default=[])
+    publish.add_argument("--startup-timeout", type=float, default=1800.)
     remove = sub.add_parser("remove")
     remove.add_argument("--owner-pid", type=int, required=True)
     stop = sub.add_parser("stop")
@@ -543,6 +584,8 @@ def main() -> None:
         pool["prompt_enhancer"] = [{"devices": devices, "base_url": _base_url(args.host, args.pe_base_port + index * args.port_stride),
             "method": args.pe_method, "model": args.pe_model} for index, devices in enumerate(args.pe_devices)]
     _validate_pool(pool)
+    if args.wait:
+        wait_for_pool(pool, args.pid, args.startup_timeout)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=path.parent, prefix=".pool-", delete=False
