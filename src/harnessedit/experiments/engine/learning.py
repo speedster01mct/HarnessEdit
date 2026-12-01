@@ -108,6 +108,8 @@ def commit_batch(rows, *, experiment, memory, base, group, objective, weights, g
         "final_batch": final, "error": error or None,
         "status": "updated" if child is not parent else "unchanged",
         "technical_status": metadata.get('technical_status'), "deferred_groups": metadata.get('deferred_groups', []),
+        "partial_groups": metadata.get('partial_groups', []),
+        "rejected_principles": metadata.get('rejected_principles', 0),
         "max_new_rules": int(options.get('max_online_additions', 32)),
         "new_rules_used": max(0, len(child['rules']) - len(initial_ids))})
     detail(f"[experience/update] tasks={len(rows)} observations={len(new)} snapshot={snapshot_id[:12]} "

@@ -212,6 +212,14 @@ def text_response(raw, method):
 
 
 def candidate_response(raw, group, *, max_rules):
+    if isinstance(raw, dict) and isinstance(raw.get("principles"), list):
+        raw = {**raw, "principles": [dict(item) if isinstance(item, dict) else item for item in raw["principles"]]}
+        for item in raw["principles"]:
+            if not isinstance(item, dict):
+                continue
+            for field, default in (("exceptions", ""), ("counterexample_keys", []), ("comparison_keys", [])):
+                if item.get(field) is None or item.get(field) == "":
+                    item[field] = default
     validate_response(raw, extraction_schema(group, max_rules))
     result = []
     for item in raw["principles"]:
@@ -225,6 +233,24 @@ def candidate_response(raw, group, *, max_rules):
             raise DistillContractError("return an empty principles array for no experience")
         result.append({**item, **value})
     return result
+
+
+def candidate_results(raw, group, records, *, max_rules, known_rule_ids=()):
+    """Check each principle independently; a bad sibling cannot discard evidence."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("principles"), list):
+        raise DistillContractError("response requires principles as an array")
+    accepted, rejected, known = [], [], set(known_rule_ids)
+    for index, item in enumerate(raw["principles"]):
+        try:
+            candidate = candidate_response({"principles": [item]}, group, max_rules=1)[0]
+            rule = make_rule(candidate, group, records)
+            if rule["rule_id"] not in known and len(known) >= max_rules:
+                raise DistillContractError("response exceeds the remaining principle capacity")
+            accepted.append((candidate, rule))
+            known.add(rule["rule_id"])
+        except DistillContractError as exc:
+            rejected.append({"index": index, "error": str(exc).replace("response.principles[0]", "principle")})
+    return accepted, rejected
 
 
 def candidate_support(text, group, records):
@@ -299,6 +325,12 @@ def merge_response(raw, candidates, method):
 
 def validate_method_text(value, method):
     text = " ".join(value.get(key, "") for key in ("conditions", "guidance", "exceptions"))
+    # Boundaries such as "do not switch workflows" are valid guidance, not
+    # instructions to select a workflow or alter fixed generator settings.
+    text = re.sub(r"\b(?:do not|don't|must not|should not|never|avoid)\s+"
+                  r"(?:us(?:e|ing)|execut(?:e|ing)|run(?:ning)?|select(?:ing)?|choos(?:e|ing)|"
+                  r"switch(?:ing)?|chang(?:e|ing)|adjust(?:ing)?|reduc(?:e|ing)|increas(?:e|ing))\b[^,.;!?\n]*",
+                  "", text, flags=re.I)
     unknown = set(re.findall(r"\b[A-Z][A-Za-z]+PE\b", text)) - set(WORKFLOW_IDS)
     selects_known = re.search(r"\b(?:use|execute|run|select|choose)\s+(?:the\s+)?(?:" + "|".join(WORKFLOW_IDS) + r")\b", text, re.I)
     if unknown or selects_known or re.search(r"\b(?:switch|select|choose)\b[^.!?]{0,70}\bworkflow\b", text, re.I):

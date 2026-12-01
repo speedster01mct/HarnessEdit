@@ -26,7 +26,7 @@ cd /home1/mct/ThinkwIMG/harnessedit
 
 默认路径相对于项目根目录解析；命令行显式相对路径按调用时的工作目录解析。可以从其他目录通过脚本绝对路径运行。`configs/local.yaml` 可配置本机权重、数据根目录和服务端点，模板见 `configs/local.example.yaml`。Benchmark 根目录也可通过 `EDITROUTER_BENCHMARKS_ROOT` 覆盖。
 
-Warm-up 默认在共享根内保存并复用 history、双记忆和 MLP，`paths.warmup_root` 可统一覆盖。distill 只使用 9B 在任务大类内浓缩 Principle，不调用 27B 审查；格式异常局部修复或暂缓，不中断其他组。命令和旧 history 迁移见 [Warm-up 指南](docs/WARMUP.md)。
+Warm-up 默认在共享根内保存并复用 history、双记忆和 MLP，`paths.warmup_root` 可统一覆盖。distill 只使用 9B 在任务大类内浓缩 Principle，不调用 27B 审查；原则逐条校验并保留，只修复不合格项，部分成功记为 `partial`，避免单条错误丢弃整组经验。命令、进度含义和旧 history 迁移见 [Warm-up 指南](docs/WARMUP.md)。
 
 两个常用生成器参数为 `qwen_image2.1` 和 `flux`。默认 Qwen-Image-2.1；Flux 对应 FLUX.2-klein-9B。旧 `qwen_image_edit_local` 在读取配置与旧发布资产时兼容；新运行使用新名称。
 

@@ -110,6 +110,7 @@ def prepare(*, settings_path="configs/training/warmup.yaml", config_dir="configs
             clients = None
             finished = ((work / "knowledge.json").is_file() and (work / "manifest.json").is_file()
                         and not read_json(work / "manifest.json").get("deferred_groups")
+                        and not read_json(work / "manifest.json").get("partial_groups")
                         and not read_json(work / "manifest.json").get("merge_fallbacks"))
             needs_model = extraction is None or sum(len(output['rules']) for output in extraction['outputs']) > 1
             if backend is None and not finished and needs_model and any(observed_methods(r) for r in records):
@@ -169,10 +170,13 @@ def prepare(*, settings_path="configs/training/warmup.yaml", config_dir="configs
           f"principles={len(knowledge['rules'])}/{metadata.get('max_rules_total', 64)} "
           f"used={metadata.get('used_principles', 0)} "
           f"merged={merge_counts.get('merged', 0)} merge_fallback={merge_counts.get('fallback', 0)} "
-          f"deferred={len(metadata.get('deferred_groups', []))} generator_calls=0 judge_calls=0", flush=True)
+          f"partial={len(metadata.get('partial_groups', []))} deferred={len(metadata.get('deferred_groups', []))} "
+          f"rejected={metadata.get('rejected_principles', 0)} generator_calls=0 judge_calls=0", flush=True)
     return {**summary, "status": status, "technical_status": metadata["technical_status"],
             "snapshot": str(folder / "snapshot.json"), "rules": len(knowledge["rules"]),
-            "deferred_groups": metadata.get("deferred_groups", [])}
+            "deferred_groups": metadata.get("deferred_groups", []),
+            "partial_groups": metadata.get("partial_groups", []),
+            "rejected_principles": metadata.get("rejected_principles", 0)}
 
 
 def validate_dev(*, settings_path="configs/training/warmup.yaml", config_dir="configs", dataset_root=None,

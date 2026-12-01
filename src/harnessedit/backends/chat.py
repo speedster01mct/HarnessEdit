@@ -108,6 +108,9 @@ class ChatCompletionBackend:
             "name": name, "strict": True, "schema": schema}}
         response = self._chat_messages(messages, response_format=response_format)
         content = self._message_text(response)
+        fenced = re.fullmatch(r"\s*```(?:json)?\s*\n(.*?)\n```\s*", content, re.I | re.S)
+        if fenced:
+            content = fenced.group(1)
         try:
             return json.loads(content, parse_constant=_reject_json_constant, parse_float=_finite_json_float)
         except ValueError:

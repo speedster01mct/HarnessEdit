@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from harnessedit.backends.chat import ChatBackendSpec, ChatCompletionBackend
+from harnessedit.common.paths import read_json
 from harnessedit.memory.distillation import distill
 from harnessedit.serving import qwen3_vl
 from harnessedit.testing import FakeVLMBackend
@@ -208,3 +209,39 @@ def test_duplicate_model_principles_combine_support_before_id_validation(tmp_pat
                              DuplicateClient(), tmp_path, {})
     assert knowledge['rules'] and not meta['deferred_groups']
     assert len(knowledge['rules']) == 1 and set(knowledge['rules'][0]['support_ids']) == {'a', 'b'}
+
+
+def test_partial_repair_keeps_valid_rules_when_its_request_cannot_fit(local_vlm, tmp_path):
+    env = local_vlm
+    fake = FakeVLMBackend()
+    def respond(messages):
+        payload = json.loads(messages[1]['content'])
+        response = fake.think_json_messages(messages)
+        if payload['previous_error']:
+            response['principles'] = [p for p in response['principles'] if p['method'] == 'AssembleInput']
+        else:
+            next(p for p in response['principles'] if p['method'] == 'AssembleInput')['guidance'] = None
+            # The next request sees a smaller serving budget, after the first
+            # response has already produced a valid Reason principle.
+            env.backend.spec.default_params['max_input_tokens'] = 64
+        return response
+    env.control.respond = respond
+    data = [record('a', 'replace car', 'ReasonedPE')]
+    first, meta = distill(data, env.backend, tmp_path, env.settings)
+    assert first['rules'] and meta['partial_groups'] and not meta['deferred_groups']
+    assert len(env.generated) == 1 and logs(tmp_path)[-1]['error_kind'] == 'input_budget'
+    env.backend.spec.default_params['max_input_tokens'] = 4096
+    second, meta = distill(data, env.backend, tmp_path, env.settings)
+    assert meta['technical_status'] == 'ready' and len(second['rules']) == 2
+    assert first['rules'][0]['rule_id'] in {rule['rule_id'] for rule in second['rules']}
+    sent = [payload for path, payload in env.requests if path == '/v1/chat/completions']
+    assert sent[-1]['response_format']['json_schema']['schema']['properties']['principles']['maxItems'] == 1
+
+
+def test_complete_json_fence_is_removed_without_an_extra_generation(local_vlm, tmp_path):
+    env = local_vlm
+    fake = FakeVLMBackend()
+    env.control.respond = lambda messages: '```json\n' + json.dumps(fake.think_json_messages(messages)) + '\n```'
+    knowledge, meta = distill([record('a', 'car')], env.backend, tmp_path, env.settings)
+    assert knowledge['rules'] and meta['technical_status'] == 'ready'
+    assert len(env.generated) == 1 and read_json(tmp_path / 'progress.json')['retries'] == 0

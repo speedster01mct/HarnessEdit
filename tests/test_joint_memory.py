@@ -95,7 +95,7 @@ def test_response_schema_rejects_invalid_fields_and_references(mutation):
     elif mutation == 'unknown_reference':
         text['evidence_keys'] = ['invented']
     elif mutation == 'missing':
-        text.pop('exceptions')
+        text.pop('guidance')
     else:
         text['method'] = 'Invented'
     with pytest.raises(DistillContractError):
