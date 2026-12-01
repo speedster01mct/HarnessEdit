@@ -5,7 +5,6 @@ import re
 
 from harnessedit.common.paths import digest
 from harnessedit.registries import WORKFLOW_IDS
-from jsonschema import Draft202012Validator
 
 PROTOCOL = "family_joint_v4"
 
@@ -14,12 +13,35 @@ class DistillContractError(ValueError):
     """A model response violates the supplied schema or evidence contract."""
 
 
-def validate_response(raw, schema):
-    errors = sorted(Draft202012Validator(schema).iter_errors(raw), key=lambda e: str(list(e.path)))
-    if errors:
-        error = errors[0]
-        location = ".".join(map(str, error.path)) or "response"
-        raise DistillContractError(f"{location}: {error.message}")
+def validate_response(raw, schema, path="response"):
+    """Validate the object/string/array contracts generated below, using stdlib only."""
+    kind = schema["type"]
+    expected = {"object": dict, "array": list, "string": str}[kind]
+    if not isinstance(raw, expected):
+        raise DistillContractError(f"{path} must be {kind}, got {type(raw).__name__}")
+    if "enum" in schema and raw not in schema["enum"]:
+        raise DistillContractError(f"{path} must name a supplied value")
+    if kind == "object":
+        missing = set(schema.get("required", [])) - raw.keys()
+        if missing:
+            raise DistillContractError(f"{path} requires {', '.join(sorted(missing))}")
+        fields = schema.get("properties", {})
+        if schema.get("additionalProperties") is False and raw.keys() - fields.keys():
+            raise DistillContractError(f"{path} contains unexpected fields: {sorted(raw.keys() - fields.keys())}")
+        for key, value in raw.items():
+            if key in fields:
+                validate_response(value, fields[key], f"{path}.{key}")
+    elif kind == "array":
+        if len(raw) < schema.get("minItems", 0) or len(raw) > schema.get("maxItems", len(raw)):
+            raise DistillContractError(f"{path} has an invalid number of items")
+        for index, value in enumerate(raw):
+            validate_response(value, schema["items"], f"{path}[{index}]")
+        if schema.get("uniqueItems") and len({json.dumps(value, sort_keys=True) for value in raw}) != len(raw):
+            raise DistillContractError(f"{path} must contain unique items")
+    elif len(raw) < schema.get("minLength", 0):
+        raise DistillContractError(f"{path} must be nonempty")
+
+
 CONTRACTS = {
     "GroundTarget": "Bind targets and image roles; reliable optional geometry, never segmentation or guessed locations.",
     "Reason": "Derive a requested target state from supplied facts, not unknown external knowledge.",

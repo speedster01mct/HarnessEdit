@@ -25,7 +25,7 @@ bash scripts/run_warmup.sh
 bash scripts/run_warmup.sh --generator flux --dry-run
 ```
 
-启动服务的 Python 环境须先安装 `.[serving]`（包括 `lm-format-enforcer`、`jsonschema`），使用 `PYTHON_BIN` 时安装到同一个解释器。启动器会在加载权重前检查依赖；等待终端出现 `All model services are ready.` 后，再执行 warm-up。缺依赖的安装命令会在启动器报错中列出。
+服务与提炼使用原来可用的 EditRouter 环境即可，不要求安装 `lm-format-enforcer` 或 `jsonschema`。使用 `PYTHON_BIN` 时选择原环境的解释器；等待终端出现 `All model services are ready.` 后再执行 warm-up。
 
 **distill 只调用框架 9B**，不生成图片、不评分，也不增加 27B 规则审查。27B 只负责 collect / Dev 的既有质量评分；另外两类服务可在 distill 时保持驻留。模型路径覆盖见 [README](../README.md#启动服务)。
 
@@ -73,15 +73,9 @@ Principle 在父类内联合阅读多个完整 Case。9B 必须为每条原则�
 
 `chunk_bytes` 是批次目标，完整 Case 不拆开。字段按结构摘要，保留结论、错误、约束、图像角色和首尾文本，并标记省略部分。完整请求在服务端分词后检查 `max_input_tokens`（默认 16384）和模型上下文，输出预算默认 4096 tokens。`chunk_bytes` 不是 token 上限；极长指令或异常大的单 Case 仍需调整输入预算。
 
-本地 Transformers 服务使用 [lm-format-enforcer](https://github.com/noamgat/lm-format-enforcer) 的 token 掩码约束 JSON 生成，Python 使用同一 JSON Schema 校验必需字段、额外字段、类型和枚举，再校验方法是否确实共同执行、引用是否相关。更新运行环境后再启动服务：
+本地服务沿用原 EditRouter 的原生 `model.generate()`。`response_format` 中的 schema 合并到首条 system 消息，限定 JSON 对象、字段、方法和证据编号；提炼端用项目内的标准库代码严格检查当前协议的对象、数组、字符串、必需字段、额外字段、枚举、长度及唯一性，再检查证据和能力组合。整个链路不导入 `lmformatenforcer` 或 `jsonschema`。
 
-```bash
-python -m pip install -e '.[serving]'
-bash scripts/serve.sh --generator flux
-```
-
-此命令安装 Python 依赖，不下载模型。独立服务环境也需要安装 serving 依赖。温度为 0、Thinking 关闭；格式约束不能替代事实和适用性检查。
-
+这里采用提示词约束和生成后的严格校验，不提供 token 级 grammar 强制；温度为 0、Thinking 关闭。格式/内容不合格仍走已有的一次局部修复，之后记为 deferred；正常空结果使用 `principles: []`。构建状态不会把不合格响应当作有效原则。
 同父类、同能力组合和兼容来源范围内的候选，先精确去重，再按条件相似度组织有界 9B 合并；必要时增加一次跨批次合并，最多两轮，不无限循环。合并输入带关键证据和反例摘要。候选必须完整归组；合法的“各自保留”也是成功结果。修订保留已有原则 ID，合并保存来源链。模型契约错误保留候选并标记 fallback，内部程序错误明确上报。
 
 基础 Principle 库最多 64 条；每类 12 条为容量分配的软上限，不强制凑数。容量优先保留已存在的在线原则，再考虑类别/方法覆盖、实际采用、独立来源和支持观测。主流程只使用 `max_rules_total`、`family_soft_limit`、`max_online_additions`；旧 `max_rules` 映射到全局上限，旧 per-family 配置映射到类软上限。

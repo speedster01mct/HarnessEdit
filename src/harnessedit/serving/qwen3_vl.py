@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-from harnessedit.serving.generator_adapters.common import _parse_max_memory, _jsonable_map
-from harnessedit.serving.structured_output import _structured_output_messages, _structured_prefix
 
 import argparse
 import base64
 import io
+import json
 import os
 import time
 import urllib.request
 from pathlib import Path
 from threading import Lock
 from typing import Any
+
+from harnessedit.serving.generator_adapters.common import _parse_max_memory, _jsonable_map
 
 DEFAULT_PORT = 8011
 
@@ -50,7 +51,7 @@ def _load_model(args: argparse.Namespace):
     max_memory = _parse_max_memory(args.max_memory)
     if max_memory:
         load_kwargs["max_memory"] = max_memory
-    # Resolve the architecture from each checkpoint's local config.json.
+    # Auto classes resolve Qwen3-VL and Qwen3.8's qwen3_5 architecture from config.json.
     processor = AutoProcessor.from_pretrained(args.model_path, local_files_only=True)
     model = AutoModelForImageTextToText.from_pretrained(args.model_path, **load_kwargs)
     model.eval()
@@ -134,6 +135,29 @@ def _cap_image_pixels(messages, max_pixels):
                     item["image"] = image.resize((max(1, int(image.width * scale)), max(1, int(image.height * scale))), Image.Resampling.LANCZOS)
 
 
+def _structured_output_messages(messages, response_format):
+    if response_format is None:
+        return messages
+    kind = response_format.get("type") if isinstance(response_format, dict) else None
+    if kind == "json_object":
+        instruction = "Return exactly one valid JSON object. Do not add markdown or text outside the JSON object."
+    elif kind == "json_schema":
+        spec = response_format.get("json_schema")
+        if not isinstance(spec, dict) or not isinstance(spec.get("schema"), dict):
+            raise ValueError("json_schema response_format requires a schema object")
+        instruction = ("Return exactly one JSON object matching this schema. Follow required fields, types, "
+                       "enums, array limits, and additionalProperties exactly. Do not add markdown or text outside it.\n"
+                       "JSON Schema: " + json.dumps(spec["schema"], ensure_ascii=False, separators=(",", ":")))
+    else:
+        raise ValueError("response_format type must be json_object or json_schema")
+    messages = list(messages)
+    if messages and messages[0]["role"] == "system":
+        messages[0] = {**messages[0], "content": f"{messages[0]['content']}\n\n{instruction}"}
+    else:
+        messages.insert(0, {"role": "system", "content": instruction})
+    return messages
+
+
 def _generate(processor: Any, model: Any, torch: Any, payload: dict[str, Any], defaults: argparse.Namespace):
     served_model = defaults.model_name or Path(defaults.model_path).name
     if payload.get("model") and Path(str(payload["model"])).name != Path(served_model).name:
@@ -174,8 +198,6 @@ def _generate(processor: Any, model: Any, torch: Any, payload: dict[str, Any], d
         raise ValueError(f"structured input has {input_length} tokens; max_input_tokens={input_budget}; reduce evidence summary size")
     if context_limit and input_length + generate_kwargs["max_new_tokens"] > context_limit:
         raise ValueError(f"input plus output budget exceeds model context ({context_limit} tokens)")
-    if payload.get("response_format"):
-        generate_kwargs["prefix_allowed_tokens_fn"] = _structured_prefix(processor.tokenizer, payload["response_format"])
     inputs = inputs.to(model.device)
     if temperature > 0:
         generate_kwargs["temperature"] = temperature

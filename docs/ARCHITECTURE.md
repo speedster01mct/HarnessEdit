@@ -15,12 +15,10 @@
 | `scripts/serve.sh`、`serving/launch.py` | Bash 入口、部署预设和显式路径展开 |
 | `serving/launch.sh` | GPU/端口分配、进程启动、日志和退出清理 |
 | `serving/qwen3_vl.py` | 与旧版相同的 `AutoModelForImageTextToText` / `AutoProcessor` 本地加载、普通 VLM HTTP 推理 |
-| `serving/structured_output.py` | 仅结构化请求使用的 schema 提示和 token 约束；第三方解码库延迟导入 |
 | `serving/image_edit.py`、`generator_adapters` | 沿用旧版的生成器加载和编辑路径 |
-| `serving/dependencies.py` | 在各自 Python 环境中一次检查依赖，权重加载前报告问题 |
 | `serving/pool.py` | 端点与资源租约、就绪后发布服务清单、清理当前启动器拥有的进程 |
 
-独立 Judge 和改写器的普通推理不加载 distill 解码包。主框架预检仍要求结构化依赖，以支持 warm-up 提炼；这些包同步列在 `pyproject.toml` 与 `environments/environment.yml`。模型加载就绪后才发布活动池，避免任务把仍在加载的进程当作可用端点。
+VLM 服务、图像服务与生成器适配器直接从原 `EditRouter/scripts/services/` 迁入，适配本项目的配置、路径和模块名；保留原生模型加载和生成逻辑，以及 9B/27B 独立服务和 4/2/2 分配。VLM 请求保留 schema 提示和输入 token 预算检查。新增的依赖预检层和第三方 token 掩码已删除；提炼采用 schema 提示加项目内严格字段校验，不需要 `lm-format-enforcer` 或 `jsonschema`。模型加载就绪后才发布活动池，避免任务连接仍在加载的进程。回归测试覆盖两包均不可导入时的 Bash 启动入口和提炼、合并链路。
 
 ## 模块职责
 

@@ -4,15 +4,7 @@ import argparse
 import json
 from pathlib import Path
 from typing import Any
-from harnessedit.serving.generator_adapters.common import (
-    GenerationNumericsError,
-    _parse_max_memory,
-    _release_version,
-    _resolved_load_mode,
-    _source_images,
-    _validated_pil_image,
-    canvas_size,
-)
+from .common import GenerationNumericsError, _parse_max_memory, _release_version, _resolved_load_mode, _source_images, _validated_pil_image, canvas_size
 
 MIN_DIFFUSERS_VERSION = (0, 41, 0)
 

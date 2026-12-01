@@ -1,12 +1,6 @@
 from __future__ import annotations
 
-from harnessedit.serving.generator_adapters.common import (
-    _parse_max_memory,
-    _resolved_load_mode,
-    _source_images,
-    _validated_pil_image,
-    canvas_size,
-)
+from .common import _parse_max_memory, _resolved_load_mode, _source_images, _validated_pil_image, canvas_size
 
 
 def load(args):

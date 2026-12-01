@@ -85,7 +85,7 @@ def test_python_owned_references_remove_the_original_failure(tmp_path):
 
 
 def test_missing_fields_are_repaired_with_actual_response_and_error(tmp_path):
-    client = Client(lambda p: GOOD if p['previous_error'] else {'guidance': 'bind roles', 'conditions': None})
+    client = Client(lambda p: GOOD if p['previous_error'] else {'guidance': 'bind roles', 'conditions': None, 'exceptions': ''})
     k, metadata = distill(rows(), client, tmp_path, {})
     assert k['rules'] and metadata['groups']['deferred'] == 0
     retries = [r for r in client.requests if r['previous_error']]

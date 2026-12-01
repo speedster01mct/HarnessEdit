@@ -12,14 +12,10 @@ import time
 from pathlib import Path
 from threading import Lock
 
-
 from harnessedit.config import load_project_config
 from harnessedit.common.paths import project_path
 from harnessedit.schemas import GeneratorSpec
-from harnessedit.serving.generator_adapters.common import (
-    GenerationNumericsError,
-    _actual_device_maps,
-)
+from harnessedit.serving.generator_adapters.common import GenerationNumericsError, _actual_device_maps
 
 ADAPTERS = {"qwen_image_edit": "qwen", "flux2_klein": "flux", "bagel": "bagel"}
 

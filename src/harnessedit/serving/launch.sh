@@ -455,14 +455,6 @@ done
 [[ -d "$generator_model_path" ]] || die "Generator model directory does not exist: $generator_model_path"
 [[ -z "$pe_method" || -d "$pe_model_path" ]] || die "PE model directory does not exist: $pe_model_path"
 configure_generator_python
-dependency_roles=(--role vlm --role judge)
-[[ -z "$pe_method" ]] || dependency_roles+=(--role prompt_enhancer)
-if [[ -z "$generator_env" ]]; then
-  "$python_bin" -m harnessedit.serving.dependencies "${dependency_roles[@]}" --role generator --generator "$generator_id" || exit $?
-else
-  "$python_bin" -m harnessedit.serving.dependencies "${dependency_roles[@]}" || exit $?
-  "${generator_python[@]}" -m harnessedit.serving.dependencies --role generator --generator "$generator_id" || exit $?
-fi
 for port in "${!claimed_ports[@]}"; do
   port_available "$bind_host" "$port" || die "service port is already in use: $bind_host:$port"
 done

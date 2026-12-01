@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 import pytest
 
-from harnessedit.serving import dependencies, pool, qwen3_vl
+from harnessedit.serving import pool, qwen3_vl
 from tests.helpers import ROOT
 
 
@@ -37,41 +37,13 @@ assert EditRouter is Expected
     assert result.returncode == 0, result.stderr
 
 
-def test_dependency_failure_lists_all_missing_packages_and_actual_python(monkeypatch):
-    def imported(name):
-        if name in {'fastapi', 'lmformatenforcer'}:
-            raise ModuleNotFoundError(f'No module named {name!r}')
-        return SimpleNamespace()
-    monkeypatch.setattr(dependencies, 'import_module', imported)
-    with pytest.raises(RuntimeError) as caught:
-        dependencies.check(['vlm', 'judge'])
-    message = str(caught.value)
-    assert 'fastapi' in message and 'lm-format-enforcer' in message
-    assert sys.executable in message and '[serving]' in message
-
-
-@pytest.mark.parametrize('role', ['judge', 'generator', 'prompt_enhancer'])
-def test_other_model_roles_do_not_require_distillation_packages(role, monkeypatch):
-    calls = []
-    def imported(name):
-        calls.append(name)
-        return SimpleNamespace(AutoModelForImageTextToText=object())
-    monkeypatch.setattr(dependencies, 'import_module', imported)
-    dependencies.check([role], 'bagel_7b_mot')
-    assert 'lmformatenforcer' not in calls and 'jsonschema' not in calls
-
-
-def test_unsupported_transformers_is_reported_before_workers_start(monkeypatch):
-    monkeypatch.setattr(dependencies, 'import_module', lambda name: SimpleNamespace())
-    with pytest.raises(RuntimeError, match='AutoModelForImageTextToText is unavailable'):
-        dependencies.check(['judge'])
-
-
-def test_conda_environment_contains_structured_output_dependencies():
+def test_runtime_manifests_use_original_service_dependencies():
+    import tomllib
     import yaml
+    config = tomllib.loads((ROOT/'pyproject.toml').read_text())
     packages = yaml.safe_load((ROOT/'environments/environment.yml').read_text())['dependencies'][-1]['pip']
-    assert any(name.startswith('jsonschema') for name in packages)
-    assert any(name.startswith('lm-format-enforcer') for name in packages)
+    declared = config['project']['dependencies'] + config['project']['optional-dependencies']['serving'] + packages
+    assert not any(name.startswith(('jsonschema', 'lm-format-enforcer')) for name in declared)
 
 
 def test_vlm_relative_model_path_resolves_from_project_root(tmp_path, monkeypatch):
@@ -95,9 +67,8 @@ def test_oversized_request_is_rejected_before_gpu_transfer_or_schema_work():
     model = SimpleNamespace(config=SimpleNamespace(max_position_embeddings=16), device='cuda:0')
     payload = {'messages': [{'role': 'user', 'content': 'cases'}], 'max_input_tokens': 2,
                'response_format': {'type': 'json_object'}}
-    with patch.object(qwen3_vl, '_structured_prefix', side_effect=AssertionError('must not compile schema')):
-        with pytest.raises(ValueError, match='max_input_tokens'):
-            qwen3_vl._generate(processor, model, SimpleNamespace(inference_mode=nullcontext), payload, args)
+    with pytest.raises(ValueError, match='max_input_tokens'):
+        qwen3_vl._generate(processor, model, SimpleNamespace(inference_mode=nullcontext), payload, args)
 
 
 def test_pool_waits_for_all_roles_and_checks_identity(monkeypatch):
