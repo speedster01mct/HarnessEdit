@@ -30,6 +30,7 @@ from harnessedit.router.proposal import ProposalPolicy
 from harnessedit.testing import FakeVLMBackend
 from harnessedit.schemas import SIGNATURE_AXES
 from tests.test_memory_retrieval import PROFILE, QUERY, record, rule
+from tests.helpers import principle_response
 
 
 class CategoryMemoryTests(unittest.TestCase):
@@ -165,7 +166,7 @@ class CategoryMemoryTests(unittest.TestCase):
         batches = extraction_batches(rows, {"chunk_bytes": 24000})
         self.assertEqual(len(batches), 1)
         knowledge, _ = distill(rows, FakeVLMBackend(), self.root / "soft-extract", {})
-        principle = knowledge["rules"][0]
+        principle = next(rule for rule in knowledge["rules"] if rule["method_scope"] == "Reason")
         self.assertEqual(principle["applicability"], {"task_family": "object_edit"})
         self.assertEqual(principle["task_features"]["operation_groups"], ["add_remove", "replace_modify"])
         self.assertEqual(principle["workflows"], ["DirectPE", "GroundedPE"])
@@ -209,17 +210,19 @@ class CategoryMemoryTests(unittest.TestCase):
         class Client(FakeVLMBackend):
             def think_json_messages(self, messages):
                 payload = json.loads(messages[1]["content"])
-                visible.extend(row['trajectory_id'] for case in payload['evidence']
+                if 'candidates' in payload:
+                    return super().think_json_messages(messages)
+                visible.extend(row['evidence_key'] for case in payload['evidence']
                                for row in case['observations'])
                 method = 'DirectPE' if 'DirectPE' in payload['method_catalog'] else payload['method_catalog'][0]
-                return {'principles': [{'method': method,
+                return {'principles': [principle_response(payload, method, {
                         'conditions': 'The base defines scene geometry and target roles are bound.',
                         'guidance': 'Use the existing target bindings to preserve the base geometry.',
-                        'exceptions': ''}]}
+                        'exceptions': ''})]}
         child, _ = distill([*rows, extra], Client(), self.root / "online", {},
                           parent=parent, observed=[extra])
         self.assertTrue(visible)
-        self.assertEqual(visible, ['new'])
+        self.assertEqual(len(visible), 2)  # The affected family's old Case remains visible.
         self.assertEqual(next(rule for rule in child["rules"] if rule["rule_id"] == foreign["rule_id"]), foreign)
         self.assertEqual(parent, original)
         self.assertEqual(len(child["rules"]), 3)
@@ -235,11 +238,11 @@ class CategoryMemoryTests(unittest.TestCase):
             def think_json_messages(self, messages):
                 payload = json.loads(messages[1]["content"])
                 assert 'candidate_rules' not in payload
-                selected.extend(row['trajectory_id'] for case in payload['evidence']
+                selected.extend(row['evidence_key'] for case in payload['evidence']
                                 for row in case['observations'])
                 return {'principles': []}
         child, _ = distill([*rows, extra], Client(), self.root / "candidate-budget", {}, parent={"rules": rules}, observed=[extra])
-        self.assertEqual(selected, ['new'])
+        self.assertEqual(len(selected), 5)
         self.assertEqual({r['rule_id'] for r in child['rules']}, {r['rule_id'] for r in rules})
 
     def policy(self, rows):

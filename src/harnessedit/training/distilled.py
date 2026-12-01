@@ -109,7 +109,8 @@ def prepare(*, settings_path="configs/training/warmup.yaml", config_dir="configs
         else:
             clients = None
             finished = ((work / "knowledge.json").is_file() and (work / "manifest.json").is_file()
-                        and not read_json(work / "manifest.json").get("deferred_groups"))
+                        and not read_json(work / "manifest.json").get("deferred_groups")
+                        and not read_json(work / "manifest.json").get("merge_fallbacks"))
             needs_model = extraction is None or sum(len(output['rules']) for output in extraction['outputs']) > 1
             if backend is None and not finished and needs_model and any(observed_methods(r) for r in records):
                 selection = service_groups or settings["experiment"].get("service_groups", "auto")

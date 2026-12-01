@@ -456,7 +456,7 @@ class DistilledExperienceTests(unittest.TestCase):
             self.assertFalse(batch["learning_cost_included"])
             self.assertGreater(batch["learning_seconds"], 0)
             self.assertEqual(final["probes"], [])
-            self.assertEqual(final["costs"], {})
+            self.assertGreater(final["costs"]["vlm_calls"], 0)
             self.assertTrue(final["final_batch"])
             primary = [read_json(p) for p in (experiment / "runs/seed-0").glob("*/sample.json")]
             self.assertEqual(len(primary), 4)

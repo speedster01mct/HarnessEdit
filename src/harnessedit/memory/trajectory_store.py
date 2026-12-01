@@ -183,6 +183,7 @@ def _import_history(root, history, manifest):
             seed = read_json(plan_path).get("seed") if plan_path.is_file() else manifest.get("seed")
             item = observation(payload, evaluation, source=relative, source_identity=source_identity, seed=seed,
                                judge_record=read_json(judge_path) if judge_path.is_file() else None)
+            item["source_group_id"] = row["parent_group_id"]
             item["source_sha256"] = digest({"result": read_json(path), "expanded": payload,
                                             "judge": read_json(judge_path) if judge_path.is_file() else None})
             records.append(item)
@@ -209,6 +210,7 @@ def _import_history(root, history, manifest):
                               "generator": run.get("generator_cost", {})}}
                 ref = f"snapshot:{snapshot.relative_to(root).as_posix()}:{sid}/{workflow}"
                 item = observation(payload, old.get("outcome", {}), source=ref, source_identity=source_identity)
+                item["source_group_id"] = train[sid]["parent_group_id"]
                 if item["valid"] and manifest.get("learning_context_id") and item["evaluation_context_id"] != manifest["learning_context_id"]:
                     raise ValueError("snapshot lost its original scoring context")
                 item.update(source_sha256=digest(old), evidence_detail="summary_only")

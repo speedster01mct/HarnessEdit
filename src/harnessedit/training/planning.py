@@ -21,7 +21,7 @@ from harnessedit.schemas import (
 )
 
 
-WARMUP_POLICY = "capability_coverage"
+WARMUP_POLICY = "primary_challenger_v2"
 
 
 def exploration_order(seed: int, index: int) -> list[str]:
@@ -99,8 +99,8 @@ class WarmupPlan:
         return {
             "selection_policy": "frozen_policy" if self.collection == "selected_workflow" else WARMUP_POLICY,
             "collection": self.collection,
-            "selection_reasons": {name: ("policy_choice" if self.collection == "selected_workflow" else "all_legal" if self.collection == "dense" else "baseline" if i == 0 else "seeded_coverage" if self.collection == "coverage" else "primary_value" if i == 1
-                                        else "coverage_or_counterfactual") for i, name in enumerate(self.workflows)},
+            "selection_reasons": {name: ("policy_choice" if self.collection == "selected_workflow" else "all_legal" if self.collection == "dense" else "baseline" if i == 0 else "primary_value" if i == 1
+                                        else "complementary_challenger") for i, name in enumerate(self.workflows)},
             "task": self.task,
             "task_profile": self.profiled.task_profile.to_dict(),
             "task_analysis": self.profiled.task_analysis.to_dict(),

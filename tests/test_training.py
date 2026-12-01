@@ -190,12 +190,12 @@ class TrainingTests(unittest.TestCase):
     def test_two_machine_collection_and_single_machine_distillation(self):
         from harnessedit.memory.trajectory_store import import_history
         from harnessedit.training.distilled import prepare
-        from harnessedit.training.planning import exploration_order
+        from harnessedit.training.planning import warmup_shortlist
         from tests.test_distilled_experience import CountingVLM
         self.environment()
-        with patch("harnessedit.training.runner.exploration_order", wraps=exploration_order) as ordering:
+        with patch("harnessedit.training.runner.warmup_shortlist", wraps=warmup_shortlist) as ordering:
             first = self.run_training(part="part1")
-            first_positions = [call.args[1] for call in ordering.call_args_list]
+            first_positions = [call.kwargs['order_index'] for call in ordering.call_args_list]
         history = Path(first["history"])
         before = {p.relative_to(history): p.read_bytes() for p in (history / "parts/part1").rglob("*.json")}
         with self.assertRaisesRegex(ValueError, "part2 is not collected"):
@@ -205,10 +205,12 @@ class TrainingTests(unittest.TestCase):
         # Another machine has the same immutable dataset but a different absolute root.
         remote = Path(self.temp.name) / "other-machine/warm_up"
         shutil.copytree(self.root / "data", remote / "data")
-        with patch("harnessedit.training.runner.exploration_order", wraps=exploration_order) as ordering:
+        with patch("harnessedit.training.runner.warmup_shortlist", wraps=warmup_shortlist) as ordering:
             second = self.run_training(part="part2", dataset_root=str(remote))
-            second_positions = [call.args[1] for call in ordering.call_args_list]
-        self.assertEqual(sorted(first_positions + second_positions), list(range(16)))
+            second_positions = [call.kwargs['order_index'] for call in ordering.call_args_list]
+        manifest = read_json(history / 'manifest.json')
+        expected = [index for index, sid in enumerate(manifest['order']['train']) if sid not in manifest['dense_ids']]
+        self.assertEqual(sorted(first_positions + second_positions), expected)
         remote_history = Path(second["history"])
         self.assertEqual(first["training_id"], second["training_id"])
         self.assertEqual((history / "manifest.json").read_bytes(), (remote_history / "manifest.json").read_bytes())

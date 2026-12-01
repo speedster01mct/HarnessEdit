@@ -206,7 +206,7 @@ class DualMemoryTests(unittest.TestCase):
         self.assertTrue(all(len(json.dumps(packet, ensure_ascii=False).encode()) <= 6000 for packet in packets))
         self.assertEqual({row["trajectory_id"] for p in packets for row in p["observations"]}, {"a", "b"})
         self.assertEqual(packets[0]["comparisons"], comparable_pairs(rows))
-        self.assertTrue(packets[0]["observations"][0]["deliverables"]["truncated"])
+        self.assertTrue(packets[0]["observations"][0]["deliverables"]["structure"]["truncated"])
         self.assertEqual(rows, original)
 
 

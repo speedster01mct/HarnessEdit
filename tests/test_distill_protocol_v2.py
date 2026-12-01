@@ -18,7 +18,7 @@ from harnessedit.memory.retrieval import retrieve
 from harnessedit.schemas import TASK_FAMILIES
 from harnessedit.testing import FakeVLMBackend
 from harnessedit.training import entry
-from tests.helpers import ROOT
+from tests.helpers import ROOT, principle_response
 from tests.test_bash_entrypoints import frozen_dataset
 from tests.test_memory_retrieval import record, rule
 
@@ -40,6 +40,8 @@ class Client(FakeVLMBackend):
         self.requests = []
     def think_json_messages(self, messages):
         payload = json.loads(messages[1]['content'])
+        if 'candidates' in payload:
+            return super().think_json_messages(messages)
         self.requests.append(payload)
         self.last_usage = {'prompt_tokens': 10, 'completion_tokens': 5}
         response = self.response(payload) if callable(self.response) else copy.deepcopy(self.response)
@@ -47,7 +49,7 @@ class Client(FakeVLMBackend):
             response = copy.deepcopy(GOOD)
         if 'principles' not in response:
             method = 'Reason' if 'Reason' in payload['method_catalog'] else payload['method_catalog'][0]
-            response = {'principles': [{**response, 'method': method}]}
+            response = {'principles': [principle_response(payload, method, response)]}
         return response
 
 
@@ -70,8 +72,8 @@ def test_legacy_unknown_evidence_is_still_rejected():
         _ground_rules([candidate], rows(), max_rules=1)
 
 
-def test_three_fields_and_python_owned_references_remove_the_original_failure(tmp_path):
-    client = Client({**GOOD, 'support_ids': ['invented'], 'counterexample_ids': [0]})
+def test_python_owned_references_remove_the_original_failure(tmp_path):
+    client = Client()
     knowledge, metadata = distill(rows(), client, tmp_path, {})
     assert metadata['technical_status'] == 'ready'
     assert metadata['costs']['vlm_calls'] == len(client.requests) == metadata['groups']['total']
@@ -87,7 +89,7 @@ def test_missing_fields_are_repaired_with_actual_response_and_error(tmp_path):
     k, metadata = distill(rows(), client, tmp_path, {})
     assert k['rules'] and metadata['groups']['deferred'] == 0
     retries = [r for r in client.requests if r['previous_error']]
-    assert retries and 'conditions must be text' in retries[0]['previous_error']
+    assert retries and 'conditions' in retries[0]['previous_error']
     assert retries[0]['previous_response']['principles'][0]['conditions'] is None
 
 
@@ -131,7 +133,7 @@ def test_log_corruption_is_not_treated_as_a_model_format_error(tmp_path, body):
 
 
 def test_explicit_empty_is_completed_but_missing_guidance_is_deferred(tmp_path):
-    _, empty = distill(rows(), Client({'conditions': '', 'guidance': '', 'exceptions': ''}), tmp_path/'empty', {})
+    _, empty = distill(rows(), Client({'principles': []}), tmp_path/'empty', {})
     assert empty['technical_status'] == 'case_only' and empty['groups']['empty']
     assert not empty['deferred_groups']
     _, bad = distill(rows(), Client({'conditions': 'x'}), tmp_path/'bad', {'max_retries': 0})
@@ -208,7 +210,7 @@ def test_inherited_evidence_and_counterexamples_survive_exact_dedup(tmp_path):
     for row in data:
         row['selected_workflow'] = 'ReasonedPE'
     def both_methods(payload):
-        return {'principles': [{'method': method, **GOOD} for method in ('Reason', 'AssembleInput')
+        return {'principles': [principle_response(payload, method, GOOD) for method in ('Reason', 'AssembleInput')
                                if method in payload['method_catalog']]}
     k, _ = distill(data, Client(both_methods), tmp_path, {'chunk_bytes': 4096})
     assert len(k['rules']) == 2  # Delivered Reason and the saved assembled input remain distinct.
@@ -286,7 +288,7 @@ def test_parallel_workers_and_python_capacity_do_not_require_a_merge(tmp_path):
         barrier.wait()
         return GOOD
     clients = {i: Client(response) for i in range(4)}
-    k, metadata = distill(data, clients[0], tmp_path, {'max_rules_total': 2}, backends=clients)
+    k, metadata = distill(data, clients[0], tmp_path, {'max_rules_total': 2, 'chunk_bytes': 1}, backends=clients)
     assert len(k['rules']) == 2 and metadata['costs']['vlm_calls'] == 4
     assert metadata['worker_groups'] == [0,1,2,3]
     assert not any('candidate_rules' in p for c in clients.values() for p in c.requests)
@@ -377,7 +379,7 @@ def test_case_only_cannot_replace_active_dual_memory(historical_package):
     settings = read_json(f.settings)
     settings['distillation']['subclass_min_sources'] = 3
     atomic_json(f.settings, settings)
-    empty = prepare(**kwargs, backend=Client({'conditions': '', 'guidance': '', 'exceptions': ''}))
+    empty = prepare(**kwargs, backend=Client({'principles': []}))
     assert empty['technical_status'] == 'case_only' and pointer.read_bytes() == published
     snapshot = load_snapshot(Path(empty['snapshot']))
     assert len(snapshot.records) == 2 and not snapshot.knowledge['rules']

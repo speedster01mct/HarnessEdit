@@ -61,19 +61,34 @@ bash scripts/run_warmup.sh --generator flux --stage distill \
 
 ## Case 与 Principle 如何构建
 
+collect 对密集任务执行全部可行 workflow；其余任务冻结 Direct、任务主要增强和互补 challenger 的选择，不根据生成结果改选。
+
 Case 按原指令与有序输入图像归并，同任务的多 workflow 结果保留在一起。初始化七个 task family 和 `open_set`；类内以操作、输入模式和需求组织子类，不使用得分或最佳 workflow 划分类别。同一特征至少有两个独立来源才建立子类；稀疏 Case 仍留在父类参与检索。阈值为 `routing.experience.distillation.subclass_min_sources`，最小值为 2。旧 history 缺少 source group 时，保守使用首张输入图像身份区分来源。
 
-Principle 在父类内，从实际执行的方法和兼容来源组织证据，可跨相关子类总结。同一任务的完整多 workflow 轨迹会放在同一个 Case 包中；9B 在类别级批次里共同比较这些 Case，再一次输出零到多条原则。`chunk_bytes` 是批次目标大小；单个完整 Case 超过目标时会单独成批，不拆开 workflow 轨迹或中止蒸馏。提炼请求使用 `json_schema` 返回模式：限定顶层 `principles` 数组、已观察方法枚举、必需文字字段和额外字段禁用；没有足够经验时用空数组。本地 Transformers 服务会把 schema 加入 system 输入，Python 再校验方法引用和字段契约。
+Principle 在父类内联合阅读多个完整 Case。9B 必须为每条原则选择具体证据，不能因为多个 Case 都执行了 Reason 就把它们全部附给一条窄原则。单路径只支持执行事实；相对效果必须选择真实兼容比较。不同来源的 workflow 仍在同一 Case 中展示，来源兼容性单独决定能否比较。
 
-同父类、同方法和兼容来源范围内的候选会进入一次有上限的 9B 合并。合并请求也使用 JSON Schema，限制文字字段和临时候选键；模型只能把候选完整分组并改写为精简原则。Python 再检查每个候选是否恰好归入一条结果，并继承完整引用。如果合并契约不合格，直接保留原候选继续容量选择，不循环重试或导致整轮失败。
+当前协议为 `family_joint_v4`。响应包含 `method`、`required_methods`、`conditions`、`guidance`、`exceptions`、`evidence_keys`、`counterexample_keys` 和 `comparison_keys`。方法名和短证据编号都来自本次请求的枚举；Python 将编号映射为真实轨迹、比较和反例。`support_ids` 记录方法事实依据，`comparison_ids` 单独保留比较双方；比较基线不会自动变成原则的执行适用 workflow。`required_methods` 可以表达共同观察到的能力组合，只有当前 recipe 能提供全部所需能力时才使用该原则。
 
-基础 Principle 库最多 64 条；每类 12 条是分配容量时的软上限，不强制凑数，也不禁止某类在证据充分时超过 12 条。容量选择优先让各类和各方法有代表，再参考实际被检索采用次数、独立来源数和支持观测数。不同生成 seed 不拆成互不相关的方法原则，同方法、同来源条件的候选会共同浓缩。已知的工作流越权、ConsultSkill 产生 bbox、修改 seed / steps 等建议会被拒绝；Principle 仍只能指导已选工作流允许的执行。
+`chunk_bytes` 是批次目标，完整 Case 不拆开。字段按结构摘要，保留结论、错误、约束、图像角色和首尾文本，并标记省略部分。完整请求在服务端分词后检查 `max_input_tokens`（默认 16384）和模型上下文，输出预算默认 4096 tokens。`chunk_bytes` 不是 token 上限；极长指令或异常大的单 Case 仍需调整输入预算。
 
-Warm-Online 在原始 M0 上最多新增 32 条原则，按每条 Online 流累计；因此在线库最多为基础 64 条加 32 条新增。已有原则补充证据或与新观察合并不占新增名额。条数由 `max_rules_total`、`family_soft_limit` 和 `max_online_additions` 控制。达到新增上限后继续提交 Case，停止新增原则.
+本地 Transformers 服务使用 [lm-format-enforcer](https://github.com/noamgat/lm-format-enforcer) 的 token 掩码约束 JSON 生成，Python 使用同一 JSON Schema 校验必需字段、额外字段、类型和枚举，再校验方法是否确实共同执行、引用是否相关。更新运行环境后再启动服务：
+
+```bash
+python -m pip install -e '.[serving]'
+bash scripts/serve.sh --generator flux
+```
+
+此命令安装 Python 依赖，不下载模型。独立服务环境也需要安装 serving 依赖。温度为 0、Thinking 关闭；格式约束不能替代事实和适用性检查。
+
+同父类、同能力组合和兼容来源范围内的候选，先精确去重，再按条件相似度组织有界 9B 合并；必要时增加一次跨批次合并，最多两轮，不无限循环。合并输入带关键证据和反例摘要。候选必须完整归组；合法的“各自保留”也是成功结果。修订保留已有原则 ID，合并保存来源链。模型契约错误保留候选并标记 fallback，内部程序错误明确上报。
+
+基础 Principle 库最多 64 条；每类 12 条为容量分配的软上限，不强制凑数。容量优先保留已存在的在线原则，再考虑类别/方法覆盖、实际采用、独立来源和支持观测。主流程只使用 `max_rules_total`、`family_soft_limit`、`max_online_additions`；旧 `max_rules` 映射到全局上限，旧 per-family 配置映射到类软上限。
+
+Warm-Online 每个 batch 先定位受影响的 family，补齐这些类别的历史 Case 和新增观测，再提炼并修订。每条流以 M0 为基准最多净增 32 条，库容量不超过实际 M0 条数加 32（默认最多 96）。改写 ID 或补充证据不计为新增；满额后继续修订、加入例外和去重。最后一批也提交 Principle 更新，可供后续复用；更新只影响后续请求，已完成输出不变。
 
 ## 格式异常、恢复与旧运行迁移
 
-蒸馏时终端逐批显示提炼进度，包括已处理 / 总组数、完成 / 空 / 暂缓数、本次命令新增的重试、耗时和预计剩余时间；暂缓组会附最近错误。请求目录 `progress.json` 同步记录提炼状态；候选合并阶段另显示 merged / fallback，并写入 `merge_progress.json`。`distillation.jsonl` 保存两阶段每次尝试的 response、error、attempt、usage 和 finish_reason。JSON Schema 约束用于降低格式错误；提炼的契约错误仍最多局部修复一次，之后记为 `deferred` 并继续其他组。恢复时只补 deferred 组，已成功组不重新调用。正常空结果记为 `empty`；缺字段、截断或解析失败不会被当作空经验。合并响应不符合候选分组契约时保留全部原候选并标记 fallback，不循环重试。服务断连、文件损坏等系统故障仍明确报错.
+蒸馏时终端逐批显示提炼进度，包括已处理 / 总组数、完成 / 空 / 暂缓数、本次命令新增的重试、耗时和预计剩余时间；暂缓组会附最近错误。请求目录 `progress.json` 同步记录提炼状态；候选合并阶段另显示 merged / fallback，并写入 `merge_progress.json`。`distillation.jsonl` 保存两阶段每次尝试的 response、error、attempt、usage 和 finish_reason。JSON Schema 约束用于降低格式错误；提炼的契约错误仍最多局部修复一次，之后记为 `deferred` 并继续其他组。恢复时只补 deferred 提炼组和 fallback 合并组，已成功组不重新调用。正常空结果记为 `empty`；缺字段、截断或解析失败不会被当作空经验。合并响应不符合候选分组契约时保留全部原候选并标记 fallback，本轮不循环重试，下次恢复可以补做。服务断连、文件损坏和内部程序错误仍明确报错。
 
 | `technical_status` | 含义 |
 |---|---|
@@ -93,8 +108,7 @@ bash scripts/run_warmup.sh --generator qwen_image2.1 --stage distill \
   --resume-distill /path/to/old/memory/qwen_image2.1/distilled/distillation-id
 ```
 
-新版联合分组和响应协议为 `family_joint_v3`。同一类别、兼容执行来源范围内的完整 Case 包含其多 workflow 轨迹；类别内分批提炼后，对同方法候选做一次有界合并。终端分别显示提炼组和合并组进度，`progress.json` 与 `merge_progress.json` 分开记录。旧 `extract-52` 不再对应固定的新组；`--resume-distill` 会核对轨迹、模型和组身份，只复用兼容响应，其余重新做 9B 文字浓缩。旧 history、日志和已发布快照保持原字节。`--reuse-extract` 可显式导入完整、可验证的旧提取候选，再进入新版合并阶段；不完整旧日志应使用 `--resume-distill`。
-
+新版协议 `family_joint_v4` 与旧 v3 响应不兼容。`--resume-distill` 核对轨迹、模型、协议和组身份，只复用兼容响应；旧 history 可直接重新进行 9B 提炼，不重生成、不重新评分。旧日志和已发布快照保留原字节。`--reuse-extract` 仅用于显式导入完整、可验证的旧候选；旧候选仍保留原来的证据精度，不能获得 v4 的精确证据选择保证。
 若显式 `--resume /旧工作区`，新产物也写该工作区。要写回默认共享目录，使用上面的 `--source-history` / `--resume-distill`，省略 `--resume`。
 
 ## 补采与两机分片
@@ -110,6 +124,10 @@ bash scripts/run_warmup.sh --generator flux --stage collect --part part2
 ```
 
 EvidencePE 需要有效搜索配置。两机需相同代码、冻结数据、配置和目录布局；独立机器采集后需合并 part 历史，再对共同父 history 执行 distill。分片不会自动发布完整 M0。先完成一端的工作区初始化，再启动另一端。
+
+## 检查经验是否有价值
+
+构建状态表示技术完成度，不表示质量收益。独立 Dev 可以比较 Case-only、Principle-only 和 Dual；Dev 的输出不写入记忆。查看 route 中实际采用的 `matched_rule_ids`，区分检索到与真正使用；同时核对原则来源数、比较依据、反例、容量和 deferred/fallback。已有 27B 继续负责 Dev 编辑评分，不增加 27B 原则审查。
 
 ## 发布目录与后续使用
 

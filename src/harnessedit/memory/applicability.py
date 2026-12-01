@@ -58,19 +58,29 @@ def scope_match(current, historical):
 def rule_scope(rule, records, descriptions=None):
     descriptions = descriptions if descriptions is not None else case_descriptions(list(records.values()))
     scopes = {scope_key(record_scope(descriptions[ref])) for ref in
-              dict.fromkeys(rule["support_ids"] + rule.get("counterexample_ids", []))}
+              dict.fromkeys(rule["support_ids"] + rule.get("counterexample_ids", []) + rule.get("comparison_ids", []))}
     if len(scopes) != 1:
         return None
     return {"task_family": scopes.pop()}
 
 
 def rule_metadata(rule, records, descriptions=None):
-    refs = list(dict.fromkeys(rule["support_ids"] + rule.get("counterexample_ids", [])))
+    refs = list(dict.fromkeys(rule["support_ids"]))
     features = [record_features(records[ref]) for ref in refs]
     return {"applicability": rule_scope(rule, records, descriptions),
             "task_features": {key: sorted({value for row in features for value in row[key]})
                               for key in ("operation_groups", "input_modes", "demands")},
             "workflows": sorted({records[ref]["selected_workflow"] for ref in refs})}
+
+
+def rule_applies(rule, workflow, plan):
+    """Execution applicability follows required capabilities, never comparison baselines."""
+    from harnessedit.registries import WORKFLOW_IDS
+    required = rule.get("required_methods")
+    if required is None:
+        return workflow in rule["workflows"]
+    capabilities = set(plan.get("primitives", [])) | {workflow}
+    return set(required) <= capabilities and all(name not in WORKFLOW_IDS or name == workflow for name in required)
 
 
 def match_level(current, features):

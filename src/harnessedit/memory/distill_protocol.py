@@ -4,10 +4,22 @@ import json
 import re
 
 from harnessedit.common.paths import digest
-from harnessedit.memory.trajectory_store import comparable_pairs
 from harnessedit.registries import WORKFLOW_IDS
+from jsonschema import Draft202012Validator
 
-PROTOCOL = "family_joint_v3"
+PROTOCOL = "family_joint_v4"
+
+
+class DistillContractError(ValueError):
+    """A model response violates the supplied schema or evidence contract."""
+
+
+def validate_response(raw, schema):
+    errors = sorted(Draft202012Validator(schema).iter_errors(raw), key=lambda e: str(list(e.path)))
+    if errors:
+        error = errors[0]
+        location = ".".join(map(str, error.path)) or "response"
+        raise DistillContractError(f"{location}: {error.message}")
 CONTRACTS = {
     "GroundTarget": "Bind targets and image roles; reliable optional geometry, never segmentation or guessed locations.",
     "Reason": "Derive a requested target state from supplied facts, not unknown external knowledge.",
@@ -31,8 +43,17 @@ def _text_fields_schema(required):
 
 
 def extraction_schema(group, max_rules):
-    principle = _text_fields_schema(["method", "conditions", "guidance", "exceptions"])
+    principle = _text_fields_schema(["method", "conditions", "guidance", "exceptions",
+                                     "required_methods", "evidence_keys", "counterexample_keys", "comparison_keys"])
     principle["properties"]["method"]["enum"] = group["payload"]["method_catalog"]
+    for field, values, minimum in (
+            ("required_methods", group["payload"]["method_catalog"], 1),
+            ("evidence_keys", list(group["evidence_map"]), 1),
+            ("counterexample_keys", list(group["evidence_map"]), 0),
+            ("comparison_keys", list(group["comparison_map"]), 0)):
+        principle["properties"][field] = {"type": "array", "minItems": minimum,
+            "uniqueItems": True, "items": {"type": "string", "enum": values} if values else {"type": "string"},
+            "maxItems": len(values)}
     return {"type": "object", "additionalProperties": False, "required": ["principles"],
             "properties": {"principles": {"type": "array", "maxItems": max_rules, "items": principle}}}
 
@@ -58,7 +79,9 @@ def observed_methods(row):
     if row.get("selected_workflow") != "DirectPE" and row.get("prompt"):
         methods.add("AssembleInput")
     has_execution_evidence = bool(methods or row.get("prompt") or row.get("input_strategy", {}).get("image_roles"))
-    if workflow in WORKFLOW_IDS and has_execution_evidence:
+    # Enhanced workflows are represented by their delivered capabilities; listing
+    # both ReasonedPE and Reason would invite duplicate principles for one method.
+    if workflow == "DirectPE" and has_execution_evidence:
         methods.add(workflow)
     return sorted(methods)
 
@@ -73,25 +96,18 @@ def source_scope(row):
 
 
 def evidence_groups(records, packets, case_index, budget):
-    """Batch complete multi-workflow cases within each family and compatible source scope."""
+    """Keep complete Cases together; compatibility belongs to individual comparisons."""
     by_id = {row["trajectory_id"]: row for row in records}
     cases = defaultdict(list)
     for packet in packets:
         family = packet["applicability"]["task_family"]
-        scoped = defaultdict(list)
-        for row in packet["observations"]:
-            scoped[json.dumps(source_scope(by_id[row["trajectory_id"]]), sort_keys=True)].append(row)
-        first = packet["observations"][0]
-        case_id = digest([packet["instruction"], by_id[first["trajectory_id"]]["input_hashes"]])[:24]
-        for scope, rows in sorted(scoped.items()):
-            scoped_packet = {**packet, "observations": rows,
-                             "comparisons": comparable_pairs([by_id[row["trajectory_id"]] for row in rows]),
-                             "subclass_id": case_index["cases"][case_id]["subclass_id"]}
-            local = packet["task_features"] if family == "open_set" else None
-            cases[(family, scope, digest(local))].append(scoped_packet)
+        case_id = packet["case_id"]
+        local = packet["task_features"] if family == "open_set" else None
+        cases[(family, digest(local))].append({**packet, "case_id": case_id,
+            "subclass_id": case_index["cases"][case_id]["subclass_id"]})
 
     groups = []
-    for (family, scope, _), family_cases in sorted(cases.items()):
+    for (family, _), family_cases in sorted(cases.items()):
         branches = defaultdict(list)
         for packet in family_cases:
             branches[packet["subclass_id"] or digest(packet["task_features"])].append(packet)
@@ -120,12 +136,30 @@ def evidence_groups(records, packets, case_index, budget):
             methods = sorted({method for row in rows for method in observed_methods(row)})
             if not methods:
                 continue
-            payload = {"task_family": family, "scope": json.loads(scope),
+            evidence_map = {f"e{index:04d}": ref for index, ref in enumerate(refs, 1)}
+            reverse = {ref: key for key, ref in evidence_map.items()}
+            comparison_map = {}
+            evidence = []
+            for packet in batch:
+                comparisons = []
+                for pair in packet["comparisons"]:
+                    key = f"p{len(comparison_map) + 1:04d}"
+                    comparison_map[key] = pair
+                    comparisons.append({**pair, "comparison_key": key,
+                        "left": reverse[pair["left"]], "right": reverse[pair["right"]]})
+                evidence.append({**packet, "comparisons": comparisons, "observations": [
+                    {**{k: v for k, v in row.items() if k != "trajectory_id"},
+                     "evidence_key": reverse[row["trajectory_id"]],
+                     "observed_methods": observed_methods(by_id[row["trajectory_id"]])}
+                    for row in packet["observations"]]})
+            payload = {"task_family": family,
                        "method_catalog": methods,
+                       "method_evidence": {method: [key for key, ref in evidence_map.items()
+                            if method in observed_methods(by_id[ref])] for method in methods},
                        "method_contracts": {method: CONTRACTS[method] for method in methods if method in CONTRACTS},
-                       "evidence": batch}
+                       "evidence": evidence}
             groups.append({"group_id": digest(payload)[:24], "payload": payload,
-                           "trajectory_ids": refs})
+                           "trajectory_ids": refs, "evidence_map": evidence_map, "comparison_map": comparison_map})
     return groups
 
 
@@ -150,67 +184,74 @@ def text_fields(raw, method):
 
 
 def text_response(raw, method):
-    """Read a legacy single-principle response without using it in the v3 pipeline."""
+    """Read a legacy single-principle response for explicit migration checks."""
     value = text_fields(raw, method)
     return value if value["guidance"] else None
 
 
 def candidate_response(raw, group, *, max_rules):
-    if not isinstance(raw, dict) or not isinstance(raw.get("principles"), list):
-        raise ValueError('response must contain a "principles" array')
-    if len(raw["principles"]) > max_rules:
-        raise ValueError(f"response has more than {max_rules} principles")
-    methods = set(group["payload"]["method_catalog"])
+    validate_response(raw, extraction_schema(group, max_rules))
     result = []
-    for index, item in enumerate(raw["principles"]):
-        if not isinstance(item, dict):
-            raise ValueError(f"principles[{index}] must be an object")
-        method = item.get("method")
-        if not isinstance(method, str) or method not in methods:
-            raise ValueError(f"principles[{index}].method must name an observed method")
-        value = text_fields(item, method)
-        if value["guidance"]:
-            result.append({"method": method, **value})
+    for item in raw["principles"]:
+        if item["method"] not in item["required_methods"]:
+            raise DistillContractError("required_methods must include the primary method")
+        try:
+            value = text_fields(item, item["method"])
+        except ValueError as exc:
+            raise DistillContractError(str(exc)) from exc
+        if not value["guidance"]:
+            raise DistillContractError("return an empty principles array for no experience")
+        result.append({**item, **value})
     return result
 
 
-def candidate_support(method, group, records):
+def candidate_support(text, group, records):
     index = {row["trajectory_id"]: row for row in records}
-    rows = [index[ref] for ref in group["trajectory_ids"]]
-    matches = {row["trajectory_id"] for row in rows if method in observed_methods(row)}
-    if not matches:
-        raise ValueError(f"method {method} has no executed evidence in its Case bundle")
-    support, counter = set(matches), set()
-    for pair in comparable_pairs(rows):
-        left_method, right_method = pair["left"] in matches, pair["right"] in matches
+    required = set(text["required_methods"])
+    support = {group["evidence_map"][key] for key in text["evidence_keys"]}
+    counter = {group["evidence_map"][key] for key in text["counterexample_keys"]}
+    for ref in support | counter:
+        if not required <= set(observed_methods(index[ref])):
+            raise DistillContractError("cited execution must contain all required_methods")
+    comparisons = set()
+    for key in text["comparison_keys"]:
+        pair = group["comparison_map"][key]
+        if not {pair["left"], pair["right"]} & (support | counter):
+            raise DistillContractError("comparison must involve a cited execution")
+        comparisons.update((pair["left"], pair["right"]))
+        left_method = required <= set(observed_methods(index[pair["left"]]))
+        right_method = required <= set(observed_methods(index[pair["right"]]))
         if left_method == right_method:
             continue
         if left_method:
-            support.add(pair["right"])
             if pair["reward_delta"] > .02:
                 counter.add(pair["left"])
         else:
-            support.add(pair["left"])
             if pair["reward_delta"] < -.02:
                 counter.add(pair["right"])
-    return sorted(support), sorted(counter)
+    return sorted(support), sorted(counter), sorted(comparisons)
 
 
 def make_rule(text, group, records):
     family = group["payload"]["task_family"]
     method = text["method"]
-    support, counter = candidate_support(method, group, records)
-    scope = json.dumps(group["payload"]["scope"], sort_keys=True)
-    return {"rule_id": "rule-" + digest([family, method, scope, text])[:16],
+    support, counter, comparisons = candidate_support(text, group, records)
+    index = {row["trajectory_id"]: row for row in records}
+    sources = {json.dumps(source_scope(index[ref]), sort_keys=True) for ref in support + counter + comparisons}
+    scope = json.dumps({"sources": [json.loads(value) for value in sorted(sources)]}, sort_keys=True)
+    identity_text = {key: text[key] for key in ("method", "conditions", "guidance", "exceptions", "required_methods")}
+    identity_text["required_methods"] = sorted(text["required_methods"])
+    return {"rule_id": "rule-" + digest([family, method, scope, identity_text])[:16],
             "conditions": text["conditions"], "recommendation": method,
             "execution_guidance": text["guidance"], "exceptions": text["exceptions"],
-            "scope": scope, "target_primitives": [method] if method in CONTRACTS else [],
-            "method_scope": method, "support_ids": support, "counterexample_ids": counter}
+            "scope": scope, "target_primitives": sorted(m for m in text["required_methods"] if m in CONTRACTS),
+            "required_methods": sorted(text["required_methods"]), "method_scope": method,
+            "support_ids": support, "counterexample_ids": counter, "comparison_ids": comparisons,
+            "source_rule_ids": []}
 
 
 def merge_response(raw, candidates, method):
-    if not isinstance(raw, dict) or not isinstance(raw.get("principles"), list):
-        raise ValueError('merge response must contain a "principles" array')
+    validate_response(raw, merge_schema({"candidate_rows": candidates}))
     expected = {candidate["candidate_key"] for candidate in candidates}
     seen, merged = set(), []
     for index, item in enumerate(raw["principles"]):
@@ -220,14 +261,17 @@ def merge_response(raw, candidates, method):
         if (not isinstance(sources, list) or not sources or
                 any(not isinstance(value, str) or value not in expected for value in sources) or
                 len(set(sources)) != len(sources) or seen.intersection(sources)):
-            raise ValueError(f"principles[{index}].source_candidates must partition the supplied candidates")
+            raise DistillContractError(f"principles[{index}].source_candidates must partition the supplied candidates")
         seen.update(sources)
-        text = text_fields(item, method)
+        try:
+            text = text_fields(item, method)
+        except ValueError as exc:
+            raise DistillContractError(str(exc)) from exc
         if not text["guidance"]:
-            raise ValueError("merge cannot discard a source candidate")
+            raise DistillContractError("merge cannot discard a source candidate")
         merged.append({"source_candidates": sources, **text})
     if seen != expected:
-        raise ValueError("merge must retain every supplied candidate exactly once")
+        raise DistillContractError("merge must retain every supplied candidate exactly once")
     return merged
 
 

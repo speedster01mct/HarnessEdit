@@ -203,11 +203,12 @@ def distillation_settings(default):
 
 def normalize_distillation_settings(settings):
     settings = dict(settings)
-    for old in ("max_rules_per_category", "max_rules"):
+    for old, new in (("max_rules_per_category", "family_soft_limit"),
+                     ("max_rules_per_family", "family_soft_limit"), ("max_rules", "max_rules_total")):
         if old in settings:
             value = settings.pop(old)
-            settings.setdefault("max_rules_per_family", value)
-            warnings.warn(f"{old} is replaced by max_rules_per_family", FutureWarning, stacklevel=2)
+            settings.setdefault(new, value)
+            warnings.warn(f"{old} is replaced by {new}", FutureWarning, stacklevel=2)
     return settings
 
 
@@ -249,15 +250,24 @@ def validate_rules(rules, records, *, max_rules=None):
         if rule.get("evidence_kind") not in {"paired_comparison", "single_path_observation", "execution_observation"}:
             raise ValueError("invalid evidence_kind")
         support, counter = rule.get("support_ids"), rule.get("counterexample_ids", [])
-        if (not isinstance(support, list) or not support or not isinstance(counter, list)
-                or any(not isinstance(ref, str) or ref not in index for ref in support + counter)):
+        comparisons = rule.get("comparison_ids", [])
+        if (not isinstance(support, list) or not support or not isinstance(counter, list) or not isinstance(comparisons, list)
+                or any(not isinstance(ref, str) or ref not in index for ref in support + counter + comparisons)):
             raise ValueError("rules require existing trajectory references")
-        cited = [index[ref] for ref in dict.fromkeys(support + counter)]
-        if rule["evidence_kind"] != "execution_observation" and any(not index[ref]["valid"] for ref in support + counter):
+        cited = [index[ref] for ref in dict.fromkeys(support + counter + comparisons)]
+        if rule["evidence_kind"] != "execution_observation" and any(not row["valid"] for row in cited):
             raise ValueError("quality rules cannot cite invalid scores")
         pairs = comparable_pairs(cited)
         if rule["evidence_kind"] == "paired_comparison" and not pairs:
             raise ValueError("paired rule requires comparable same-task workflows")
+        if "required_methods" in rule:
+            from harnessedit.memory.distill_protocol import observed_methods
+            required = rule["required_methods"]
+            if (not isinstance(required, list) or not required or
+                    any(not isinstance(method, str) for method in required) or
+                    rule.get("method_scope") not in required or
+                    any(not set(required) <= set(observed_methods(index[ref])) for ref in support)):
+                raise ValueError("principle capabilities must be grounded in its supporting executions")
         derived = rule_metadata(rule, index, descriptions)
         applicable = derived["applicability"]
         if applicable is None:
@@ -269,7 +279,7 @@ def validate_rules(rules, records, *, max_rules=None):
         rule["purpose"] = "execution"
         rule["comparison_count"] = len(pairs)
         grouped = defaultdict(list)
-        for ref in dict.fromkeys(support + counter):
+        for ref in dict.fromkeys(support + counter + comparisons):
             item = index[ref]
             generation = item.get("generation_context", {})
             grouped[(item["evaluation_context_id"], item["selected_workflow"],

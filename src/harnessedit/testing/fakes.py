@@ -34,6 +34,12 @@ class FakeVLMBackend:
                 if method not in guidance:
                     continue
                 principles.append({"method": method,
+                    "required_methods": [method],
+                    "evidence_keys": payload["method_evidence"][method],
+                    "counterexample_keys": [],
+                    "comparison_keys": [pair["comparison_key"] for case in payload["evidence"]
+                        for pair in case["comparisons"] if pair["left"] in payload["method_evidence"][method]
+                        or pair["right"] in payload["method_evidence"][method]],
                     "conditions": "The case contains an observed method artifact and identifiable input roles.",
                     "guidance": guidance[method],
                     "exceptions": "Do not apply when the required artifact or input role is missing."})

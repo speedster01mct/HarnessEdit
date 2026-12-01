@@ -95,7 +95,11 @@ class ChatCompletionBackend:
         response_format = {"type": "json_schema", "json_schema": {
             "name": name, "strict": True, "schema": schema}}
         response = self._chat_messages(messages, response_format=response_format)
-        return _json_payload(self._message_text(response))
+        content = self._message_text(response)
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError:
+            return {"invalid_json_response": content}
 
     def _chat_messages(self, messages: list[dict[str, Any]], *, response_format=None) -> dict[str, Any]:
         started, queued = time.perf_counter(), model_queue_seconds()

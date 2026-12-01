@@ -12,6 +12,7 @@
 
 ```bash
 cd /home1/mct/ThinkwIMG/harnessedit
+python -m pip install -e '.[serving]'
 ```
 
 | 用途 | 默认位置 |

@@ -11,6 +11,7 @@ import time
 import urllib.request
 from pathlib import Path
 from threading import Lock
+from functools import lru_cache
 from typing import Any
 
 DEFAULT_PORT = 8011
@@ -41,6 +42,8 @@ def _load_model(args: argparse.Namespace):
     # CUDA_VISIBLE_DEVICES is set in main() before this function imports torch.
     import torch
     import transformers
+    from importlib import import_module
+    import_module("lmformatenforcer")  # Check serving dependencies before loading weights.
 
     # New Transformers versions expose the multimodal Auto class; older supported
     # deployments use ImageTextToText. Neither path enables remote code/downloads.
@@ -169,6 +172,31 @@ def _structured_output_messages(messages, response_format):
     return messages
 
 
+@lru_cache(maxsize=2)
+def _enforcer_tokenizer(tokenizer):
+    from lmformatenforcer import TokenEnforcerTokenizerData
+    # Use the tokenizer interface directly: the library's Transformers adapter
+    # imports a tokenizer class whose location changed in Transformers 5.
+    zero = tokenizer.encode("0", add_special_tokens=False)[-1]
+    special = set(tokenizer.all_special_ids)
+    tokens = []
+    for index in range(len(tokenizer)):
+        if index not in special:
+            single = tokenizer.decode([index], clean_up_tokenization_spaces=False)
+            after_zero = tokenizer.decode([zero, index], clean_up_tokenization_spaces=False)[1:]
+            tokens.append((index, after_zero, len(after_zero) > len(single)))
+    def decode(ids):
+        return tokenizer.decode(ids, clean_up_tokenization_spaces=False).rstrip('\ufffd')
+    return TokenEnforcerTokenizerData(tokens, decode, tokenizer.eos_token_id, False, len(tokenizer))
+
+
+def _structured_prefix(tokenizer, response_format):
+    from lmformatenforcer import JsonSchemaParser, TokenEnforcer
+    schema = response_format.get("json_schema", {}).get("schema") if response_format["type"] == "json_schema" else {"type": "object"}
+    enforcer = TokenEnforcer(_enforcer_tokenizer(tokenizer), JsonSchemaParser(schema))
+    return lambda batch_id, tokens: enforcer.get_allowed_tokens(tokens.tolist()).allowed_tokens
+
+
 def _generate(processor: Any, model: Any, torch: Any, payload: dict[str, Any], defaults: argparse.Namespace):
     served_model = defaults.model_name or Path(defaults.model_path).name
     if payload.get("model") and Path(str(payload["model"])).name != Path(served_model).name:
@@ -202,6 +230,16 @@ def _generate(processor: Any, model: Any, torch: Any, payload: dict[str, Any], d
         "max_new_tokens": int(payload.get("max_tokens", defaults.max_new_tokens)),
         "do_sample": temperature > 0,
     }
+    if payload.get("response_format"):
+        generate_kwargs["prefix_allowed_tokens_fn"] = _structured_prefix(processor.tokenizer, payload["response_format"])
+    model_config = getattr(model, "config", None)
+    config = getattr(model_config, "text_config", model_config)
+    context_limit = getattr(config, "max_position_embeddings", None)
+    input_budget = payload.get("max_input_tokens")
+    if input_budget is not None and input_length > int(input_budget):
+        raise ValueError(f"structured input has {input_length} tokens; max_input_tokens={input_budget}; reduce evidence summary size")
+    if context_limit and input_length + generate_kwargs["max_new_tokens"] > context_limit:
+        raise ValueError(f"input plus output budget exceeds model context ({context_limit} tokens)")
     if temperature > 0:
         generate_kwargs["temperature"] = temperature
         for key in ("top_p", "top_k"):

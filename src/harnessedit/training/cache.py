@@ -10,7 +10,7 @@ import harnessedit.experiments.engine.execution as execution
 from harnessedit.common.identity import execution_configuration
 from harnessedit.judging.learning import LearningEvaluation
 from harnessedit.common.paths import atomic_json, digest, project_path, read_json
-from harnessedit.training.planning import WarmupPlan
+from harnessedit.training.planning import WarmupPlan, WARMUP_POLICY
 from harnessedit.common.sampling import matches_task
 from harnessedit.memory.trajectory_store import observation
 
@@ -21,7 +21,7 @@ def training_root(settings, override=None):
 
 def identities(data, base, settings, judge, single_pass=False):
     executor = digest(execution_configuration(base, single_pass))
-    collection = {"strategy": "dense_and_coverage", "seed": settings["seed"],
+    collection = {"strategy": WARMUP_POLICY, "seed": settings["seed"],
                   "collection": settings["collection"], "dev": settings["dev"],
                   "coverage": base.default.get("warmup", {}).get("coverage", {})}
     reusable = {"dataset": data, "execution_fingerprint": executor, "collection": collection}

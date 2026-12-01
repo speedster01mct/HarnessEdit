@@ -18,6 +18,14 @@ from harnessedit.testing import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def principle_response(payload, method, text, *, evidence_keys=None):
+    evidence_keys = payload['method_evidence'][method] if evidence_keys is None else evidence_keys
+    return {'method': method, **text, 'required_methods': [method],
+        'evidence_keys': evidence_keys, 'counterexample_keys': [],
+        'comparison_keys': [pair['comparison_key'] for case in payload['evidence'] for pair in case['comparisons']
+                            if {pair['left'], pair['right']} & set(evidence_keys)]}
+
+
 def inference_analysis(analysis):
     from dataclasses import replace
     from harnessedit.schemas import ReasoningRequirement

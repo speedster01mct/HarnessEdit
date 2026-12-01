@@ -60,11 +60,10 @@ def commit_batch(rows, *, experiment, memory, base, group, objective, weights, g
     atomic_text(folder / "trajectories.jsonl", "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in new))
     options = distillation_settings(base.default)
     initial_ids = {rule['rule_id'] for rule in read_json(memory / 'knowledge.json')['rules']}
-    online_added = {rule['rule_id'] for rule in parent['rules']} - initial_ids
-    new_rule_budget = max(0, int(options.get('max_online_additions', 32)) - len(online_added))
     options['max_rules_total'] = len(initial_ids) + int(options.get('max_online_additions', 32))
+    new_rule_budget = max(0, options['max_rules_total'] - len(parent['rules']))
     child, metadata, error = parent, {"costs": {}}, ""
-    if (not final or flush_principles) and any(r["valid"] for r in new) and new_rule_budget:
+    if any(r["valid"] for r in new):
         try:
             clients = {worker: distillation_backend(base, worker, options) for worker in (groups or [group])}
             child, metadata = distill(records + new, clients[next(iter(clients))], folder,
@@ -110,10 +109,10 @@ def commit_batch(rows, *, experiment, memory, base, group, objective, weights, g
         "status": "updated" if child is not parent else "unchanged",
         "technical_status": metadata.get('technical_status'), "deferred_groups": metadata.get('deferred_groups', []),
         "max_new_rules": int(options.get('max_online_additions', 32)),
-        "new_rules_used": len({rule['rule_id'] for rule in child['rules']} - initial_ids)})
+        "new_rules_used": max(0, len(child['rules']) - len(initial_ids))})
     detail(f"[experience/update] tasks={len(rows)} observations={len(new)} snapshot={snapshot_id[:12]} "
           f"knowledge={child['identity'][:12]} principles={'failed' if error else 'updated' if child is not parent else 'unchanged'} "
-          f"new={len({rule['rule_id'] for rule in child['rules']} - initial_ids)}/"
+          f"new={max(0, len(child['rules']) - len(initial_ids))}/"
           f"{int(options.get('max_online_additions', 32))}", flush=True)
     return {"snapshot": published.relative_to(memory).as_posix(), "snapshot_sha256": digest(published.read_bytes()),
             "batches": [*state["batches"], folder.relative_to(memory).as_posix()]}

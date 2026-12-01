@@ -11,6 +11,8 @@ from harnessedit.memory.applicability import (
     task_scope,
     task_features,
     match_level,
+    record_features,
+    rule_applies,
 )
 from harnessedit.schemas import SIGNATURE_AXES, NEED_LEVEL_VALUE, TaskSignature
 
@@ -69,7 +71,7 @@ def workflow_coverage(rows, limit, candidates=None, covered=()):
     remaining, chosen, seen = list(rows), [], set(covered)
     names = set(candidates) if candidates is not None else {name for row in rows for name in row["workflows"]}
     while remaining and len(chosen) < limit:
-        row = max(remaining, key=lambda row: (row.get("match_similarity", 0),
+        row = max(remaining, key=lambda row: (row.get("match_similarity", 0) + (.02 if row.get("subclass_match") else 0),
                       len((set(row["workflows"]) & names) - seen)))
         remaining.remove(row)
         chosen.append(row)
@@ -110,6 +112,10 @@ def retrieve(snapshot, instruction, settings, *, profile=None, analysis=None, si
     rules = []
     for stored in view["rules"] if settings.get("use_principles", True) else []:
         rule = dict(stored)
+        if candidates is not None and rule.get("required_methods"):
+            rule["workflows"] = sorted(name for name, plan in candidates.items() if rule_applies(rule, name, plan))
+            if not rule["workflows"]:
+                continue
         applicable = rule["applicability"]
         if not applicable:
             continue
@@ -130,6 +136,9 @@ def retrieve(snapshot, instruction, settings, *, profile=None, analysis=None, si
     case_text_scores, rule_text_scores = case_index.scores(query), rule_index.scores(query)
     def similarity(row, lexical):
         structural = analysis_similarity(analysis or {}, row.get("analysis", {}))
+        historical = record_features(row)
+        overlap = lambda key: len(set(features[key]) & set(historical[key])) / max(1, len(set(features[key]) | set(historical[key])))
+        structural = .8 * structural + .1 * overlap("operation_groups") + .1 * overlap("input_modes")
         stored = row.get("signature", {})
         left, right = (signature or {}).get("needs", signature or {}), stored.get("needs", stored)
         need = (signature_similarity(TaskSignature.from_dict(left), TaskSignature.from_dict(right))
@@ -137,6 +146,7 @@ def retrieve(snapshot, instruction, settings, *, profile=None, analysis=None, si
         return .6 * need + .3 * structural + .1 * lexical
     for case in cases:
         case["match_similarity"] = similarity(case, case_text_scores[case["case_id"]])
+        case["subclass_match"] = case.get("subclass_id") == query_subclass
     for rule in rules:
         supported = [similarity(descriptions[ref], rule_text_scores[rule["rule_id"]]) for ref in rule["support_ids"]]
         rule["match_similarity"] = sum(supported) / len(supported) if supported else 0

@@ -16,7 +16,7 @@ from harnessedit.experiments.engine.analysis_cache import prepare_analysis
 from harnessedit.judging.learning import HarnessJudge, compile_spec, learning_settings
 from harnessedit.common.concurrency import parallel_samples
 from harnessedit.common.paths import atomic_json, atomic_text, digest, project_path, read_json
-from harnessedit.training.planning import WarmupPlan, exploration_order
+from harnessedit.training.planning import WarmupPlan, warmup_shortlist, WARMUP_POLICY
 from harnessedit.common.sampling import order_samples
 from harnessedit.memory.snapshot import serialize_records
 from harnessedit.registries import WORKFLOW_IDS
@@ -107,8 +107,9 @@ def _collect(*, root, history, samples, split, dense, settings, base, groups, me
                     if hybrid and "ConstructStructure" in hybrid.plan.get("primitives", []) and "StructurePE" not in all_names:
                         all_names = [name for name in all_names if name != "HybridPE"]
                     collection = "dense" if sample.sample_id in dense else "coverage"
-                    order = exploration_order(seed, position)
-                    names = all_names if collection == "dense" else ["DirectPE", *[name for name in order if name in all_names][:2]]
+                    feasible_route = replace(route, estimates=[e for e in route.estimates if e.workflow in all_names])
+                    names = all_names if collection == "dense" else warmup_shortlist(
+                        feasible_route, seed=seed, order_index=position)
                     plan = WarmupPlan(request.metadata(), profiled, route, names, time.perf_counter() - started, collection)
                     atomic_json(path, {**plan.to_dict(), "status": "analyzed", "seed": seed,
                                        "sample_digest": sample.provenance["sample_digest"]})
@@ -197,7 +198,8 @@ def train(*, settings_path="configs/training/warmup.yaml", config_dir="configs",
     for key in ("generators", "generator_implementation"):
         plan_config.pop(key, None)
     plan_config["default"].pop("generator", None)
-    plan_id = digest({"data": data, "method": plan_config, "seed": settings["seed"], "collection": settings["collection"]})[:24]
+    plan_id = digest({"data": data, "method": plan_config, "policy": WARMUP_POLICY,
+                      "seed": settings["seed"], "collection": settings["collection"]})[:24]
     collection_plan = collection_plan or settings.get("collection_plan")
     settings["collection_plan_root"] = str(project_path(collection_plan) if collection_plan else root / "collection_plans" / plan_id)
     plan_reference = os.path.relpath(settings["collection_plan_root"], root)

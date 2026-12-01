@@ -2,7 +2,7 @@
 import json
 from collections import defaultdict
 from harnessedit.memory.trajectory_store import comparable_pairs
-from harnessedit.memory.applicability import task_scope, record_features
+from harnessedit.memory.applicability import task_scope, record_features, rule_applies
 
 def render_context(snapshot, instruction, settings, *, profile=None, analysis=None, signature=None,
                    execution_context=None, candidates=None, anchor=None, retrieved=None, selected=None):
@@ -26,7 +26,8 @@ def render_context(snapshot, instruction, settings, *, profile=None, analysis=No
     if selected:
         cases = [c for c in retrieved.get("comparison_cases", retrieved["cases"]) if any(
             applicable_observation(r) for r in c["observations"])]
-        rules = [r for r in retrieved.get("ranked_rules", retrieved["rules"]) if selected in r["workflows"]]
+        rules = [r for r in retrieved.get("ranked_rules", retrieved["rules"])
+                 if rule_applies(r, selected, (candidates or {}).get(selected, {}))]
         family = [r for r in rules if r["match_level"] != "general"]
         limit = max(0, int(settings.get("max_context_rules", 4)))
         rules = family[:limit] + [r for r in rules if r["match_level"] == "general"][:max(
@@ -101,7 +102,7 @@ def render_context(snapshot, instruction, settings, *, profile=None, analysis=No
     def rule_view(rule):
         if selected:
             return {**{key: rule.get(key, "") for key in ("rule_id", "conditions", "recommendation",
-                "execution_guidance", "exceptions", "scope", "workflows", "match_level")}, "purpose": "execution"}
+                "execution_guidance", "exceptions", "scope", "workflows", "required_methods", "match_level")}, "purpose": "execution"}
         view = {key: rule.get(key, "") for key in
                 ("rule_id", "conditions", "recommendation", "execution_guidance", "exceptions", "scope", "evidence_kind")}
         view["comparison_count"] = rule.get("comparison_count", 0)
@@ -111,7 +112,7 @@ def render_context(snapshot, instruction, settings, *, profile=None, analysis=No
         view["match_level"] = rule["match_level"]
         view["match_similarity"] = round(rule["match_similarity"], 4)
         view["purpose"] = "execution"
-        refs = dict.fromkeys(rule["support_ids"] + rule.get("counterexample_ids", []))
+        refs = dict.fromkeys(rule["support_ids"] + rule.get("counterexample_ids", []) + rule.get("comparison_ids", []))
         view["comparisons"], view["omitted_comparisons"] = comparisons_view([records[ref] for ref in refs])
         view["observed"] = [{"context": str(s["context"] or "unscored")[:12], "workflow": s["workflow"],
             "generator": s.get("generator"), "implementation": s.get("implementation"), "recipe_id": s.get("recipe_id"),
