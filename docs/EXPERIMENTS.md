@@ -116,6 +116,10 @@ bash scripts/train_mlp.sh dev --generator qwen_image2.1
 
 参数与编码器路径见 `configs/training/router.yaml`。编码器默认 `../models/encoders/siglip2-base-patch16-224`，要求本地权重已存在。训练使用冻结视觉/文本特征和历史有效质量作为监督，保留 Train/Dev 与测试集的隔离检查。
 
+导出会核对实际动作绑定，并兼容原 EditRouter 的 `single_core` recipe ID：只有有序原语、技能绑定和验证/再次生成配置与当前 recipe 一致时才复用旧评分，不改写旧 history 或补造标签。`recipe_contracts` 显示接收的配方版本。真正不同的旧动作仍排除；终端按原因显示数量，导出目录的 `manifest.json` 保存历史与当前配方详情。
+
+出现 `tasks=0 coverage={} excluded=...` 时，应先查看终端给出的 audit 路径和排除原因，不能直接认定缺少 collect 数据。更新兼容逻辑后，重新运行 `train_mlp.sh` 会重新导出；若曾指定 `--observations`，请先重新 export，并将该参数改为新导出目录。确实缺少某些 workflow 的有效标签时再定向补采，未观察到的质量不填零。内部验证集按来源组和共享图像隔离，同时保留训练侧各动作覆盖；无法满足时，在调用 VLM 或加载编码器前明确报出覆盖问题。
+
 默认 `signature_source: current` 会重新分析原始输入以计算 Signature，可能调用控制 VLM；`--signature-source history` 使用历史 Signature。它们都不重新生成编辑图片。各工作流缺少有效训练覆盖时会明确报错，可先按 warm-up 指南补采。
 
 成功训练后打印 checkpoint 路径，并更新 `<warmup根>/routers/<generator>/active.json`；默认即 `../edit_benchmarks/warm_up/routers/<generator>/active.json`。之后 `run_benchmarks.sh --mode mlp-router` 可省略 checkpoint。自定义根需配置 `paths.warmup_root` 或显式传 checkpoint。Warm-up 发布 M0 与训练 MLP 是独立操作，子类和 Principle 不补造未执行 workflow 的监督标签。

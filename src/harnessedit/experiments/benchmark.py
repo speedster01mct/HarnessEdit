@@ -8,6 +8,7 @@ import os
 import sys
 from pathlib import Path
 
+from harnessedit.baselines import NATIVE_METHODS
 from harnessedit.common.generators import generator_id, QWEN, FLUX
 from harnessedit.common.paths import atomic_json, project_path, read_json
 from harnessedit.common.run_paths import argument_path, published_asset, run_name
@@ -21,7 +22,7 @@ BENCHMARKS = ("risebench", "krisbench", "imgedit", "geditbench")
 MODES = ("direct", "cold-frozen", "llm-router", "warm-frozen", "mlp-router",
          "warm-online-quality", "warm-online-full")
 BASELINES = {"editthinker": "editthinker", "qwenpei2i": "qwen-edit-pe",
-             "hunyuanpe": "hunyuan-promptenhancer-edit"}
+             "hunyuanpe": "hunyuan-promptenhancer-edit", "boogu": "boogu-edit-prompt"}
 
 
 def parser(*, baselines=False):
@@ -187,9 +188,11 @@ def run(args):
                                "strict_layout": False, "config_dir": config["config_dir"]}
                     if config["kind"] == "baselines":
                         options.pop("prompt_enhancer", None)
-                        options["serve_args"] = ["--prompt-enhancer", selected[0], "--external-settings", config["external_settings"]]
-                        if options.get("pe_gpus"):
-                            options["serve_args"] += ["--pe-gpus", ",".join(map(str, options["pe_gpus"]))]
+                        options["serve_args"] = []
+                        if selected[0] in NATIVE_METHODS:
+                            options["serve_args"] = ["--prompt-enhancer", selected[0], "--external-settings", config["external_settings"]]
+                            if options.get("pe_gpus"):
+                                options["serve_args"] += ["--pe-gpus", ",".join(map(str, options["pe_gpus"]))]
                     context = running(generator, root, options) if config["services"] == "auto" else nullcontext()
                     with context:
                         result = _run(config, root, generator, methods=selected)

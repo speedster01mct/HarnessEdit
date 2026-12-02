@@ -83,7 +83,13 @@ class PromptTests(unittest.TestCase):
     def test_worker_vlm_and_enhancer_endpoints_remain_separate(self):
         config = prompt_edit.configure(self.base, "boogu-edit-prompt")
         config.default["mllm"]["base_url"] = "http://worker-5/v1"
-        self.assertEqual(prompt_edit.backend(config, 5).spec.base_url, "http://worker-5/v1")
+        with patch.object(prompt_edit, "load_pool", side_effect=AssertionError("Boogu uses the framework VLM")):
+            client = prompt_edit.backend(config, 5)
+            prompt_edit.check_service(config)
+        self.assertEqual(client.spec.base_url, "http://worker-5/v1")
+        self.assertEqual(client.spec.model, "Qwen3.5-9B")
+        self.assertNotEqual(client.spec.model, self.base.default["evaluator"]["model"])
+        self.assertEqual(client.spec.default_params, {"max_tokens": 2048, "temperature": 0, "enable_thinking": False})
         native = prompt_edit.configure(self.base, "hunyuan-promptenhancer-edit")
         native.default["external_baseline"]["base_urls"] = ["http://pe0/v1", "http://pe1/v1"]
         self.assertEqual(prompt_edit.backend(native, 5).spec.base_url, "http://pe1/v1")

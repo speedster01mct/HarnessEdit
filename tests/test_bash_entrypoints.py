@@ -56,7 +56,18 @@ def test_multivalue_selection_and_baseline_direct_deduplication():
     all_args = benchmark.parser().parse_args(["--baseline-suite"])
     with patch.object(benchmark, "published_asset", return_value=None):
         default = benchmark.definition(all_args)
-    assert default["methods"] == ["direct", "editthinker", "qwen-edit-pe", "hunyuan-promptenhancer-edit"]
+    assert default["methods"] == ["direct", "editthinker", "qwen-edit-pe", "hunyuan-promptenhancer-edit", "boogu-edit-prompt"]
+
+
+def test_boogu_selection_uses_both_generators_without_memory_or_specialist_assets():
+    args = benchmark.parser().parse_args(["--baseline-suite", "--method", "boogu", "boogu",
+        "--generator", "flux", "qwen_image2.1"])
+    with patch.object(benchmark, "published_asset", side_effect=AssertionError("Boogu does not use memory")):
+        cfg = benchmark.definition(args)
+    assert cfg["methods"] == ["direct", "boogu-edit-prompt"]
+    assert cfg["benchmarks"] == list(benchmark.BENCHMARKS)
+    assert cfg["generators"] == [FLUX, QWEN]
+    assert cfg["snapshots"] == cfg["checkpoints"] == {FLUX: None, QWEN: None}
 
 
 def test_preflight_uses_no_services_or_output_writes(tmp_path):
@@ -206,7 +217,12 @@ def test_baseline_auto_switches_only_selected_specialists(tmp_path):
         assert options['vlm_gpus'] == [0, 1, 2, 3]
         assert options['judge_gpus'] == [4, 5]
         assert options['generator_gpus'] == [6, 7]
-        sessions.append(options["serve_args"][1])
+        extra = options["serve_args"]
+        if extra:
+            assert extra[0] == "--prompt-enhancer"
+            assert extra[-2:] == ["--pe-gpus", "0,1"]
+        assert "prompt_enhancer" not in options
+        sessions.append(extra[1] if extra else None)
         yield
     def execute(config, root, generator, *, methods=None, dry_run=False):
         if not dry_run:
@@ -216,8 +232,36 @@ def test_baseline_auto_switches_only_selected_specialists(tmp_path):
             "harnessedit.serving.studies.running", side_effect=running):
         result = benchmark.run(args)
     assert result["status"] == "completed"
-    assert sessions == ["editthinker", "qwen-edit-pe", "hunyuan-promptenhancer-edit"]
-    assert executed == [[m] for m in sessions]
+    assert sessions == ["editthinker", "qwen-edit-pe", "hunyuan-promptenhancer-edit", None]
+    assert executed == [[m] for m in sessions[:-1]] + [["boogu-edit-prompt"]]
+
+
+def test_boogu_auto_uses_standard_services_for_each_generator(tmp_path):
+    from contextlib import contextmanager
+    args = benchmark.parser().parse_args(["--baseline-suite", "--method", "boogu",
+        "--benchmark", "risebench", "--generator", "flux", "qwen_image2.1",
+        "--output-dir", str(tmp_path / "run")])
+    sessions, executed = [], []
+    @contextmanager
+    def running(generator, root, options):
+        assert options["serve_args"] == []
+        assert "prompt_enhancer" not in options
+        assert options["vlm_gpus"] == [0, 1, 2, 3]
+        assert options["judge_gpus"] == [4, 5]
+        assert options["generator_gpus"] == [6, 7]
+        sessions.append(generator)
+        yield
+    def execute(config, root, generator, *, methods=None, dry_run=False):
+        assert config["methods"] == ["direct", "boogu-edit-prompt"]
+        if not dry_run:
+            executed.append((generator, methods))
+        return {"jobs": [{"status": "planned" if dry_run else "completed"}]}
+    with patch.object(benchmark, "_run", side_effect=execute), patch(
+            "harnessedit.serving.studies.running", side_effect=running):
+        result = benchmark.run(args)
+    assert result["status"] == "completed"
+    assert sessions == [FLUX, QWEN]
+    assert executed == [(FLUX, ["boogu-edit-prompt"]), (QWEN, ["boogu-edit-prompt"])]
 
 
 def test_report_only_uses_saved_matrix_without_loading_models(tmp_path):

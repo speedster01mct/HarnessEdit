@@ -115,9 +115,12 @@ bash scripts/run_warmup.sh
 bash scripts/run_benchmarks.sh --dry-run
 bash scripts/run_benchmarks.sh
 
-# Direct + 三种外部 baseline，自动分阶段启动服务
+# Direct + 四种外部 baseline，自动分阶段启动服务
 bash scripts/run_baselines.sh --dry-run
 bash scripts/run_baselines.sh
+
+# Boogu 官方编辑提示词：Qwen3.5-9B 改写，Flux 生成，自动加入 Direct 对照
+bash scripts/run_baselines.sh --benchmark risebench --method boogu --generator flux
 ```
 
 完整实验需要对应生成器的 M0 和 MLP checkpoint。预检不调用模型；缺少输入或已发布资产时明确报错。运行参数与恢复方式见上述三份文档。

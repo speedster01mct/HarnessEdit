@@ -35,6 +35,7 @@ from harnessedit.router.mlp import (
     signature_features,
     task_encoder,
 )
+from harnessedit.router.workflow_plan import AXES
 from harnessedit.schemas import TaskAnalysis, TaskProfile, SignatureResult
 from harnessedit.serving.pool import file_lease, resolve_groups
 import harnessedit.training.dataset as dataset
@@ -58,11 +59,23 @@ def _compiler(base):
                             "structure": True, "renderer": True})
 
 
+def _legacy_recipe_id(plan):
+    """Original EditRouter ID for the same ordered recipe and key bindings."""
+    recipe = {"cores": [name for name in plan['primitives'] if name in AXES],
+              "skill_id": plan['skill_id'], "verify": 'Verify' in plan['primitives'],
+              "contract": 'single_core'}
+    if plan['generation_calls'] != 1:
+        recipe.update(generation_calls=plan['generation_calls'], refinement_base=plan['refinement_base'])
+    return digest(recipe)[:24]
+
+
 def observation_table(records, samples, compiler):
     """Validate actual actions before reducing repeated observations to task targets."""
     by_id = {s.sample_id: s for s in samples}
     observations, signatures, contexts, excluded, seen = defaultdict(lambda: defaultdict(list)), {}, set(), [], set()
+    contracts, task_plans = Counter(), {}
     for row in records:
+        expected = None
         try:
             if row["trajectory_id"] in seen:
                 continue
@@ -74,23 +87,40 @@ def observation_table(records, samples, compiler):
             name = row["selected_workflow"]
             if name not in WORKFLOWS or not row["valid"]:
                 raise ValueError("unscored or unregistered action")
+            if row.get('executed_workflow', name) != name:
+                raise ValueError('executed workflow differs from the supervised action')
             reward = row["reward"]
             if type(reward) not in (int, float) or not math.isfinite(reward) or not 0 <= reward <= 1:
                 raise ValueError("observed reward must be finite in [0,1]")
-            signature = SignatureResult.from_profiler_dict(row["signature"].get("needs", row["signature"]))
-            analysis = TaskAnalysis.from_dict(row["analysis"], [i.image_id for i in sample.request().images])
-            profile = TaskProfile.from_dict(row["profile"], len(sample.images))
-            plans = compiler.compile_plans(sample.request(), profile, analysis, signature, compiler.workflows.values())
+            binding = digest([sample.sample_id, row['signature'], row['analysis'], row['profile']])
+            if binding not in task_plans:
+                signature = SignatureResult.from_profiler_dict(row["signature"].get("needs", row["signature"]))
+                request = sample.request()
+                analysis = TaskAnalysis.from_dict(row["analysis"], [i.image_id for i in request.images])
+                profile = TaskProfile.from_dict(row["profile"], len(sample.images))
+                plans = compiler.compile_plans(request, profile, analysis, signature, compiler.workflows.values())
+                task_plans[binding] = signature, plans
+            signature, plans = task_plans[binding]
             expected = plans[name].to_dict()
-            if (row.get("planned_primitives") != expected["primitives"]
-                    or row.get("recipe_id") != expected["recipe_id"]):
-                raise ValueError("historical workflow recipe differs from the current binding contract")
+            if row.get('planned_primitives') != expected['primitives']:
+                raise ValueError('historical workflow primitive sequence differs from the current recipe')
+            if row.get('recipe_id') == expected['recipe_id']:
+                contract = 'current'
+            elif row.get('recipe_id') == _legacy_recipe_id(expected):
+                contract = 'single_core'
+            else:
+                raise ValueError('historical recipe ID does not match current or verified EditRouter bindings')
             context = (row["evaluation_context_id"], digest(row.get("judge_identity", {})))
             contexts.add(context)
             observations[sample.sample_id][name].append((float(reward), row["trajectory_id"]))
             signatures.setdefault(sample.sample_id, signature.signature.to_dict())
+            contracts[contract] += 1
         except (ValueError, KeyError, TypeError) as exc:
-            excluded.append({"trajectory_id": row.get("trajectory_id"), "reason": str(exc)})
+            excluded.append({"trajectory_id": row.get("trajectory_id"), "task_id": row.get('task_id'),
+                "workflow": row.get('selected_workflow'), "reason": str(exc),
+                "observed_recipe": {"primitives": row.get('planned_primitives'), 'recipe_id': row.get('recipe_id')},
+                "expected_recipe": ({key: expected[key] for key in ('primitives', 'recipe_id', 'skill_id',
+                    'generation_calls', 'refinement_base')} if expected is not None else None)})
     if len(contexts) > 1:
         raise ValueError("choose one Train history scoring context; mixed Judge protocols cannot be averaged")
     rows = []
@@ -105,6 +135,8 @@ def observation_table(records, samples, compiler):
             "trajectory_ids": {w: [tid for _, tid in v] for w, v in values.items()},
             "observations": {w: len(v) for w, v in values.items()}})
     return rows, {"tasks": len(rows), "coverage": dict(Counter(w for r in rows for w in r["qualities"])),
+                  "recipe_contracts": dict(contracts),
+                  "exclusion_reasons": dict(Counter(row['reason'] for row in excluded)),
                   "dense_tasks": sum(len(r["qualities"]) == len(WORKFLOWS) for r in rows),
                   "scoring_contexts": [list(c) for c in sorted(contexts)], "excluded": excluded}
 
@@ -132,7 +164,8 @@ def export(*, settings_path="configs/training/router.yaml", root=None, config_di
     if models != {Path(base.generators[name]["model"]).name}:
         raise ValueError("Train observations must originate from the selected source Generator")
     rows, coverage = observation_table(records, splits["train"], _compiler(base))
-    identity = digest({"dataset": data, "source": source, "rows": rows, "workflows": WORKFLOWS})[:24]
+    identity = digest({"dataset": data, "source": source, "rows": rows, "workflows": WORKFLOWS,
+                       'export_protocol': 'verified_recipe_alias_v1'})[:24]
     folder = root / "routers" / name / "observations" / identity
     table = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
     atomic_text(folder / "observations.jsonl", table)
@@ -141,11 +174,14 @@ def export(*, settings_path="configs/training/router.yaml", root=None, config_di
         "source_generator": {"id": name, "model": base.generators[name]["model"]},
         "audit": {**coverage, "history_audit": audit}})
     print(f"[router/export] tasks={len(rows)} coverage={coverage['coverage']} excluded={len(coverage['excluded'])}", flush=True)
+    print(f"[router/export] recipe_contracts={coverage['recipe_contracts']} audit={folder / 'manifest.json'}", flush=True)
+    for reason, count in Counter(coverage['exclusion_reasons']).most_common():
+        print(f'[router/export] excluded={count} reason={reason}', flush=True)
     return {"observations": str(folder), "audit": coverage, "generator_calls": 0, "judge_calls": 0}
 
 
 def grouped_split(rows, fraction, seed):
-    """Keep connected source groups and shared images on the same side."""
+    """Keep source groups isolated and every observed action in the training side."""
     if not 0 < fraction < 1:
         raise ValueError("validation_fraction must be between zero and one")
     parents = list(range(len(rows)))
@@ -167,11 +203,20 @@ def grouped_split(rows, fraction, seed):
     random.Random(seed).shuffle(values)
     if len(values) < 2:
         raise ValueError("training needs at least two independent source-image groups")
+    coverage = Counter(name for group in values for name in
+                       {name for index in group for name in rows[index].get('qualities', {})})
     validation, target = [], max(1, round(len(rows) * fraction))
-    for group in values[:-1]:
+    for group in values:
+        actions = {name for index in group for name in rows[index].get('qualities', {})}
+        if len(validation) + len(group) >= len(rows) or any(coverage[name] <= 1 for name in actions):
+            continue
         validation.extend(group)
+        coverage.subtract(actions)
         if len(validation) >= target:
             break
+    if not validation:
+        raise ValueError('no independent validation group can be held out while retaining every observed action '
+                         'in training; add independent source-group coverage for the affected actions')
     train = sorted(set(range(len(rows))) - set(validation))
     return train, sorted(validation)
 
@@ -271,6 +316,11 @@ def train(*, settings_path="configs/training/router.yaml", root=None, config_dir
     if digest(table) != source["observations_sha256"]:
         raise ValueError("observations differ from their export manifest")
     rows = [json.loads(line) for line in table.decode().splitlines() if line]
+    if not rows:
+        reasons = source.get('audit', {}).get('exclusion_reasons') or dict(Counter(
+            item['reason'] for item in source.get('audit', {}).get('excluded', [])))
+        raise ValueError(f'no usable Train observations were exported; exclusion_reasons={reasons}; '
+                         f'inspect {exported / "manifest.json"} and re-export compatible history before training')
     lookup = {sample.sample_id: sample for sample in splits["train"]}
     if len({row["sample_id"] for row in rows}) != len(rows):
         raise ValueError("observations must contain one row per Train task")
@@ -282,7 +332,10 @@ def train(*, settings_path="configs/training/router.yaml", root=None, config_dir
             raise ValueError("observations must match the frozen Train inputs and source groups")
     missing = set(WORKFLOWS) - {w for row in rows for w in row["qualities"]}
     if missing:
-        raise ValueError(f"collect valid Train observations for {sorted(missing)} before training")
+        raise ValueError(f"usable Train observations are missing actions {sorted(missing)}; "
+                         f"inspect coverage/exclusions in {exported / 'manifest.json'} before targeted collection")
+    targets, mask = targets_for(rows)
+    train_ids, val_ids = grouped_split(rows, opts['validation_fraction'], opts['seed'])
     signature_started = time.perf_counter()
     signatures, protocol = (_signatures(rows, splits["train"], opts, base, root, service_groups)
                             if opts["use_signature"] else ({}, None))
@@ -296,12 +349,9 @@ def train(*, settings_path="configs/training/router.yaml", root=None, config_dir
             value = np.concatenate((value, signature_features(signatures[row["sample_id"]])))
         vectors.append(value)
         print(f"[router/features {done}/{len(rows)}] sample={row['sample_id']}", flush=True)
-    features, (targets, mask) = torch.from_numpy(np.stack(vectors)).float(), targets_for(rows)
+    features = torch.from_numpy(np.stack(vectors)).float()
     feature_seconds = time.perf_counter() - feature_started
     fit_started = time.perf_counter()
-    train_ids, val_ids = grouped_split(rows, opts["validation_fraction"], opts["seed"])
-    if not bool((mask[train_ids].sum(0) > 0).all()):
-        raise ValueError("an action has no observations in the internal training split; collect additional Train coverage")
     candidates = []
     for hidden, decay in itertools.product(opts["hidden_dims"], opts["weight_decay"]):
         candidate = {**opts, "hidden_dims": hidden, "weight_decay": decay}
